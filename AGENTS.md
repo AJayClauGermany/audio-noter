@@ -1,18 +1,19 @@
 # Working in this repository
 
-Rust core, Tauri desktop shell and Svelte frontend. The frontend runs unchanged as a desktop app and as an installable web app. Both use the same Rust core: through Tauri on the desktop, and as WebAssembly in the browser. `mask eject` can still reduce the template to Rust or to web.
+An app for spoken notes: Rust core, Tauri desktop shell and Svelte frontend. The frontend runs unchanged as a desktop app and as an installable web app. Both use the same Rust core: through Tauri on the desktop, and as WebAssembly in the browser.
 
 ## Where code goes
 
-| Path             | Contains                                                                                                      | Must not                                                            |
-| ---------------- | ------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| `crates/core`    | All application logic, with tests                                                                             | Depend on Tauri, the CLI or the frontend, or use what browsers lack |
-| `crates/cli`     | Argument parsing and output, plus a terminal interface with the `tui` feature. Quickest way to run core logic | Contain logic                                                       |
-| `crates/storage` | Key-value storage: a JSON file, or SQLite with the `sqlite` feature                                           | Depend on Tauri                                                     |
-| `crates/desktop` | Tauri setup and one-line commands                                                                             | Contain logic                                                       |
-| `crates/env`     | Environment variables as a Rust type, generated from `.env.schema`                                            | Be edited by hand, or used by the core                              |
-| `crates/wasm`    | `app-core` for the browser: one-line functions, and the program behind `cargo wasm`                           | Contain logic                                                       |
-| `web`            | SvelteKit single-page app, using Effect and Tailwind                                                          | Import `@tauri-apps/*` outside `platform/`                          |
+| Path             | Contains                                                                            | Must not                                                            |
+| ---------------- | ----------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| `crates/core`    | All application logic, with tests                                                   | Depend on Tauri, the CLI or the frontend, or use what browsers lack |
+| `crates/cli`     | Argument parsing and output. Quickest way to run core logic                         | Contain logic                                                       |
+| `crates/storage` | Key-value storage: a JSON file, or SQLite with the `sqlite` feature                 | Depend on Tauri                                                     |
+| `crates/voice`   | Microphone, recordings and speech models, for the desktop only                      | Depend on Tauri                                                     |
+| `crates/desktop` | Tauri setup and one-line commands                                                   | Contain logic                                                       |
+| `crates/env`     | Environment variables as a Rust type, generated from `.env.schema`                  | Be edited by hand, or used by the core                              |
+| `crates/wasm`    | `app-core` for the browser: one-line functions, and the program behind `cargo wasm` | Contain logic                                                       |
+| `web`            | SvelteKit single-page app, using Effect and Tailwind                                | Import `@tauri-apps/*` outside `platform/`                          |
 
 ## The platform
 
@@ -24,6 +25,9 @@ Rust core, Tauri desktop shell and Svelte frontend. The frontend runs unchanged 
 | `KeyValueStore` | `localStorage`            | `app-storage`                      |
 | `HttpClient`    | `fetch`                   | `fetch` through Rust, without CORS |
 | `Notifications` | Notification API          | System notifications               |
+| `Recorder`      | Web Audio                 | `app-voice`                        |
+| `Recordings`    | The website's own files   | `app-voice`, in the data directory |
+| `Transcriber`   | No models                 | `app-voice`                        |
 
 Everything else, including components, uses these services. Never check for Tauri.
 
@@ -31,7 +35,7 @@ Everything else, including components, uses these services. Never check for Taur
 
 ## Adding a backend feature
 
-1. Write the logic in `crates/core`. Make invalid values impossible to create, like `Name` in `greeting.rs`, so that only parsing can fail. Types that reach the frontend copy the derives of `Greeting`. Error enums also derive `thiserror::Error` and use `#[serde(tag = "_tag")]`, which makes them Effect errors in TypeScript.
+1. Write the logic in `crates/core`. Make invalid values impossible to create, like `RecordingId` in `crates/voice`, so that only parsing can fail. Types that reach the frontend copy the derives of `Transcript`. Error enums also derive `thiserror::Error` and use `#[serde(tag = "_tag")]`, which makes them Effect errors in TypeScript.
 2. Expose it twice, in one line each: as a command in `crates/desktop/src/commands.rs`, registered in `ipc()` in `lib.rs`, and as a function in `crates/wasm/src/lib.rs`.
 3. Run `mask bindings` to regenerate the TypeScript types. Never edit them.
 4. Add the method to `platform/backend.ts`, then to `backend.ts` in `platform/tauri` and `platform/web`. Type checking fails if either disagrees with Rust.
@@ -61,7 +65,7 @@ Typos, upgrades and refactoring that need no explanation need no documents.
 
 When something can go wrong, use the first of these that works:
 
-1. **Types.** Make the mistake impossible to write. Parse input once into a type that is always valid, like `Name`. Use enums instead of flags that can contradict each other. A new enum variant does not compile until every `match` handles it. If steps have an order, give each state its own type, with only the methods it allows. [GEN-005](docs/decisions/GEN-005-states-in-types.md) shows how, in Rust and TypeScript.
+1. **Types.** Make the mistake impossible to write. Parse input once into a type that is always valid, like `RecordingId`. Use enums instead of flags that can contradict each other. A new enum variant does not compile until every `match` handles it. If steps have an order, give each state its own type, with only the methods it allows. [GEN-005](docs/decisions/GEN-005-states-in-types.md) shows how, in Rust and TypeScript.
 2. **Generated or checked code.** TypeScript types come from Rust, and `sqlx::query!` checks SQL against the migrations.
 3. **A rule.** To forbid something, extend a tool below instead of writing it down here.
 4. **A proof**, for logic that types cannot express. If there are few enough inputs, a test that tries them all is one. For calculations in Rust, Kani covers every input, with `mask prove`. Say which inputs it covers. [GEN-006](docs/decisions/GEN-006-proofs-before-tests.md) shows when it is worth it.
@@ -76,7 +80,7 @@ Tests describe behaviour through the public interface, so that rewriting the ins
 | No unused files, exports or packages, copies, or overly complex code | Fallow                      | `.fallowrc.jsonc`               |
 | No tests that hardly check anything                                  | Fallow (`low-signal-tests`) | `.fallowrc.jsonc`               |
 | No `fetch`, `localStorage` or `@tauri-apps/*` outside the platform   | Linter                      | `vite.config.ts`                |
-| Which crate may depend on Tauri or storage                           | cargo-deny                  | `deny.toml`                     |
+| Which crate may depend on Tauri, storage or speech models            | cargo-deny                  | `deny.toml`                     |
 | No unused crates                                                     | cargo-shear                 | `Cargo.toml` of the crate       |
 | Documents of a change are complete and in order                      | OpenSpec and archgate       | `docs/decisions/GEN-001-*`      |
 | Decisions are complete, and what enforces them exists                | archgate                    | `docs/decisions/GEN-002-*`      |
@@ -90,6 +94,21 @@ Tests describe behaviour through the public interface, so that rewriting the ins
 
 To see whether tests would notice a mistake, `mask mutants` makes small mistakes on purpose and lists the ones that no test caught. Run it after larger changes to the core, not every time.
 
+## Speech
+
+`app-voice` records, keeps recordings and runs the models. `Voice` is all that others see of it.
+
+- A live model writes along. When the recording ends, a checking model of another family hears all of it. `Transcript::compare` finds where they differ, and `correct` brings the better text into the note without touching what the person changed. Both are in the core.
+- Notes are Markdown. `escape` in the core must write text as the editor does, or `correct` does not find it again.
+- To try the models on a file, without the app:
+
+```bash
+cargo run --release -p app-voice --example transcribe -- <folder-with-models> speech.wav
+```
+
+- `?mock=voice` has a microphone and models that always hear the same, for the frontend and its tests. `voice.ts` in the mocks lists the others.
+- Building `app-voice` compiles C++, which takes minutes the first time. `cargo lint` and `cargo nextest run` leave it out, `cargo lint-all` does not.
+
 ## Changing SQL
 
 Never change a migration that is on `main`; add another one. Use `sqlx::query!` and its relatives. After changing a query or a migration, run `mask sql` and commit `crates/storage/.sqlx`. Until then, a changed query does not compile.
@@ -100,9 +119,9 @@ Never change a migration that is on `main`; add another one. Use `sqlx::query!` 
 
 1. Add it to `.env.schema` with a comment that says what it is for. It is a required secret unless marked `@public` or `@optional`. Give it a [type](https://varlock.dev/reference/data-types/), such as `@type=url` or `@type=enum(a, b)`.
 2. Run `mask bindings` to generate `crates/env` for Rust and `platform/env.ts` for TypeScript, where secrets are `Redacted`. `mask check` fails if that was forgotten.
-3. People put their values in `.env.local`. `mask env` says which are missing or wrong. `mask dev`, `mask cli` and `mask tui` check first, then pass the values on.
+3. People put their values in `.env.local`. `mask env` says which are missing or wrong. `mask dev` and `mask cli` check first, then pass the values on.
 
-- Rust gets an enum as a `String`. Parse it into a Rust enum where it enters, like `Name`.
+- Rust gets an enum as a `String`. Parse it into a Rust enum where it enters, like `RecordingId`.
 - The desktop and web app that people install have no environment variables, and cannot keep a secret. The browser only sees variables whose names start with `VITE_`, as they were when it was built.
 - An agent can use a secret without seeing it if the schema says where it belongs, such as `@proxy(domain="api.example.com")`. The agent gets a placeholder, and varlock replaces it on the way to that domain. Every required value must be set for this. It has no effect for domains that `fence.jsonc` or its template already allow, such as `api.github.com`.
 
@@ -137,9 +156,9 @@ These are optional. Nothing of them is installed or running until you use it:
 | --------------------------------------------------------- | ------------------------------------------------------------------------ |
 | See, click and type in the real desktop app, or call Rust | `mask dev desktop --inspect`, then `mask inspect "driver-session start"` |
 | Find what makes a page slow, or uses memory, in a browser | `mask browser start`, see below                                          |
-| Get a second opinion on a Svelte component                | `mask review web/src/lib/greeting/Greeter.svelte`                        |
+| Get a second opinion on a Svelte component                | `mask review web/src/lib/notes/NoteList.svelte`                          |
 
-`mask inspect` also takes `"webview-screenshot --file .logs/app.jpg"`, `"webview-dom-snapshot --type accessibility"`, `"webview-interact --action click --strategy text --selector Greet"` and more, see `mask inspect help`. It cannot record calls to Rust; use `mask slow` or `RUST_LOG=tauri::ipc=trace`. Without a display, start the app with `xvfb-run -a mask dev desktop --inspect`.
+`mask inspect` also takes `"webview-screenshot --file .logs/app.jpg"`, `"webview-dom-snapshot --type accessibility"`, `"webview-interact --action click --strategy text --selector Record"` and more, see `mask inspect help`. It cannot record calls to Rust; use `mask slow` or `RUST_LOG=tauri::ipc=trace`. Without a display, start the app with `xvfb-run -a mask dev desktop --inspect`.
 
 To find out what a page spends its time on while it loads, during `mask dev`:
 
@@ -171,7 +190,7 @@ To look closer:
 | How long does each command take? | `RUST_LOG=tauri::ipc=trace mask dev desktop`                                                                                   |
 | How long does a function take?   | Add `#[tracing::instrument]` and set `RUST_LOG=debug`. In browsers, it appears under Timings in the Performance panel.         |
 | What is slow in the frontend?    | Record it in the browser's Performance panel, during `mask dev`                                                                |
-| What is slow in the CLI?         | `cargo build --profile profiling`, then `samply record target/profiling/app greet Ada`                                         |
+| What is slow in the CLI?         | `cargo build --profile profiling`, then `samply record target/profiling/app compare a.txt b.txt`                               |
 | What is slow in the desktop app? | `pnpm --filter desktop exec tauri build --no-bundle -- --profile profiling`, then `samply record target/profiling/app-desktop` |
 
 [samply](https://github.com/mstange/samply) opens the result in the Firefox Profiler.
@@ -206,10 +225,10 @@ You only need the tools for the part you work on.
 - `mask check` and `mask test` cover all three. `mask fix` formats and auto-fixes. Run them before calling a change done.
 - `mask dev` serves the frontend at http://localhost:5173 and rebuilds the Rust core when it changes. Tests and builds also build it first. `mask dev desktop` runs the desktop app; add `--sqlite` for SQLite.
 - `mask agent "claude --resume"` runs an agent in the sandbox. `mask sandbox` checks that the sandbox works.
-- `mask cli "greet Ada"` runs the CLI. `mask tui` opens the terminal interface.
+- `echo "Um, hello" | mask cli tidy` runs the CLI.
 - `mask e2e desktop` works on Linux with `webkitgtk-webdriver` installed (`webkit2gtk-driver` before Ubuntu 26.04) and skips itself elsewhere. Without a display, it uses `xvfb-run`.
 
-To add a command, make it work with pnpm or Cargo alone, then call that from `maskfile.md`. Mask only finds the file from the root of the repository, and takes a fixed number of arguments, so call pnpm or Cargo directly to pass others. CI also calls them directly, because Mask reports success for a command that was killed, for example because memory ran out. Only the Setup and Eject workflows use Mask, to prove that it works. If one half of the template does not need the command, also say so in `scripts/eject.sh`.
+To add a command, make it work with pnpm or Cargo alone, then call that from `maskfile.md`. Mask only finds the file from the root of the repository, and takes a fixed number of arguments, so call pnpm or Cargo directly to pass others. CI also calls them directly, because Mask reports success for a command that was killed, for example because memory ran out. Only the Setup workflow uses Mask, to prove that it works.
 
 To upgrade a tool, change its version in `mise.toml`, or in `.node-version`, `package.json` or `rust-toolchain.toml`. `mask sql`, `mask mutants` and `mask prove` pin theirs in `maskfile.md`, since few people need them. The version of Kani is also in `.github/workflows/rust.yml`.
 
@@ -217,21 +236,11 @@ To upgrade a tool, change its version in `mise.toml`, or in `.node-version`, `pa
 
 `mask look "/some/path"` saves screenshots to `web/.screenshots/`, on desktop and phone, in light and dark, and fails if the page logs an error. Look at them after every visual change. A name after the path is a button to click first; for several, use `pnpm look`.
 
-Add `?mock=<name>` to switch on a scenario from `web/src/lib/mocks`, for states that are hard to reach. Only the mocked part changes; the rest keeps working. Component tests use the same scenarios.
+Add `?mock=<name>` to switch on a scenario from `web/src/lib/mocks`, for states that are hard to reach. Only the mocked part changes; the rest keeps working. Component tests use the same scenarios, and run in a real browser, because the editor needs one.
 
 ```bash
-mask look "/?mock=greet-fails" Greet
+mask look "/?mock=library&mock=voice" Renovation
 ```
-
-## The terminal interface
-
-`crates/cli/src/tui.rs` uses Ratatui. `App` holds the state, `handle` changes it for each key press and `draw` shows it. The tests press keys and compare the whole screen with the text files in `crates/cli/src/snapshots`, so read those to see the design. After an intended change, update them and review the difference:
-
-```bash
-INSTA_UPDATE=always cargo nextest run -p app-cli --all-features
-```
-
-It is off by default. To always include it, add `default = ["tui"]` to the features in `crates/cli/Cargo.toml`. To remove it, delete `tui.rs`, the snapshots and everything marked `feature = "tui"`.
 
 ## Conventions
 

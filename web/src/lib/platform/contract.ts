@@ -2,9 +2,12 @@ import { Effect, Equal, Schema } from "effect";
 import { HttpClient, HttpClientResponse } from "effect/http";
 import { KeyValueStore } from "effect/persistence";
 
-import { Backend } from "./backend.ts";
+import { Backend, type Transcript } from "./backend.ts";
 import { Notifications } from "./notifications.ts";
 import type { Platform } from "./platform.ts";
+import { Recorder } from "./recorder.ts";
+import { Recordings, SAMPLE_RATE } from "./recordings.ts";
+import { Transcriber } from "./transcriber.ts";
 
 class Mismatch extends Schema.TaggedError<Mismatch, { readonly brand: unique symbol }>()(
   "Mismatch",
@@ -19,15 +22,67 @@ const expectEqual = (actual: unknown, expected: unknown) =>
 
 type Check = Effect.Effect<void, unknown, Platform>;
 
-const greets: Check = Effect.gen(function* () {
+const heard = (...texts: string[]): Transcript => ({
+  words: texts.map((text, index) => ({ text, startMs: index * 500, endMs: index * 500 + 400 })),
+});
+
+const callsRust: Check = Effect.gen(function* () {
   const backend = yield* Backend;
-  // `app-core` tests the logic. This tests the way to it, for results and for errors with fields.
-  yield* expectEqual(yield* backend.greet("Zoë"), { message: "Hello, Zoë!" });
-  yield* expectEqual(yield* Effect.flip(backend.greet("")), { _tag: "EmptyName" });
-  yield* expectEqual(yield* Effect.flip(backend.greet("a".repeat(51))), {
-    _tag: "NameTooLong",
-    max: 50,
+  // `app-core` tests the logic. This tests the way to it, for each kind of input and output.
+  yield* expectEqual(yield* backend.tidy("Um, naïve"), "Naïve");
+  yield* expectEqual(yield* backend.compare(heard("Zoë", "is", "8"), heard("Zoë", "is", "late")), {
+    passages: [
+      { _tag: "Agreed", words: heard("Zoë", "is").words },
+      { _tag: "Disputed", words: heard("Zoë", "is", "8").words.slice(2), alternative: "late" },
+    ],
   });
+  yield* expectEqual(yield* Effect.flip(backend.prompt("Formal", " ")), {
+    _tag: "NothingToRewrite",
+  });
+});
+
+const keepsRecordings: Check = Effect.gen(function* () {
+  const recordings = yield* Recordings;
+  const second = Float32Array.from({ length: SAMPLE_RATE }, (_, index) => Math.sin(index / 10));
+  const { durationMs, waveform } = yield* recordings.save("contract", second);
+  yield* expectEqual(durationMs, 1000);
+  yield* expectEqual(
+    waveform.every((level) => level > 90 && level <= 100),
+    true,
+  );
+  // Two bytes for each sample, after the header.
+  yield* expectEqual((yield* recordings.load("contract")).size, 44 + SAMPLE_RATE * 2);
+
+  yield* recordings.remove("contract");
+  yield* recordings.remove("contract");
+  yield* expectEqual(yield* Effect.flip(recordings.load("contract")), { _tag: "RecordingMissing" });
+});
+
+// Computers that run tests may have no microphone.
+const records: Check = Effect.gen(function* () {
+  const recorder = yield* Recorder;
+  yield* expectEqual(yield* Effect.flip(recorder.stop), { _tag: "NotRecording" });
+  let levels = 0;
+  yield* recorder.start({
+    id: "contract",
+    liveModel: null,
+    onHeard: () => {
+      levels += 1;
+    },
+  });
+  yield* Effect.sleep("500 millis");
+  const { recording, draft } = yield* recorder.stop;
+  yield* expectEqual(recording.durationMs > 0 && levels > 0, true);
+  yield* expectEqual(draft, null);
+  yield* Recordings.use((recordings) => recordings.remove("contract"));
+}).pipe(Effect.catchTag(["MicrophoneBlocked", "MicrophoneUnavailable"], () => Effect.void));
+
+const transcribes: Check = Effect.gen(function* () {
+  const transcriber = yield* Transcriber;
+  const models = yield* transcriber.models;
+  const problem = yield* Effect.flip(transcriber.transcribe("contract-missing", "Cohere"));
+  const isInstalled = models.some((info) => info.model === "Cohere" && info.isInstalled);
+  yield* expectEqual(problem, { _tag: isInstalled ? "RecordingMissing" : "ModelMissing" });
 });
 
 const stores: Check = Effect.gen(function* () {
@@ -50,7 +105,7 @@ const fetches: Check = Effect.gen(function* () {
   const { name } = yield* HttpClient.get(`${location.origin}/manifest.webmanifest`).pipe(
     Effect.flatMap(HttpClientResponse.schemaBodyJson(Schema.Struct({ name: Schema.String }))),
   );
-  yield* expectEqual(name, "App");
+  yield* expectEqual(name, "Audio Noter");
 });
 
 const reportsUnreachableServers: Check = HttpClient.get("http://localhost:1").pipe(
@@ -67,9 +122,12 @@ const notifies: Check = Notifications.use((notifications) =>
  * with `pnpm e2e` and in the desktop app with `pnpm e2e:desktop`. Open `/dev/contract` to see it.
  */
 export const contract = {
-  "greets, or explains why not": greets,
+  "calls Rust": callsRust,
   "stores values": stores,
   "fetches over HTTP": fetches,
   "reports unreachable servers": reportsUnreachableServers,
   "sends notifications": notifies,
+  "keeps recordings": keepsRecordings,
+  "records, or explains why not": records,
+  "transcribes, or explains why not": transcribes,
 } satisfies Record<string, Check>;

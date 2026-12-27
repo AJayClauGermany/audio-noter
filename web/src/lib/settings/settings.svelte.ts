@@ -1,0 +1,150 @@
+import { Effect, Option, Schema } from "effect";
+import { KeyValueStore } from "effect/persistence";
+
+import {
+  type DownloadError,
+  type Model,
+  type ModelInfo,
+  type Purpose,
+  Transcriber,
+} from "../platform/transcriber.ts";
+import type { AppRuntime } from "../runtime.ts";
+
+const KEY = "settings";
+
+const ModelName = Schema.Literals(["ParakeetUnified", "NemotronStreaming", "CohereNano", "Cohere"]);
+
+const ChoicesSchema = Schema.Struct({
+  /** Which model writes along, if it is installed. */
+  Live: Schema.NullOr(ModelName),
+  /** Which model checks each recording, if it is installed. */
+  Checking: Schema.NullOr(ModelName),
+  /** What happens to the text of each new recording. `Tidied` needs no language model. */
+  afterRecording: Schema.Literals([
+    "Unchanged",
+    "Tidied",
+    "Polished",
+    "Formal",
+    "Casual",
+    "Structured",
+    "Tasks",
+  ]),
+  /** A server on this computer that speaks OpenAI's protocol, as Ollama, LM Studio and llama.cpp do. */
+  assistant: Schema.Struct({ address: Schema.String, model: Schema.String }),
+});
+type Choices = typeof ChoicesSchema.Type;
+export type AfterRecording = Choices["afterRecording"];
+export type Assistant = Choices["assistant"];
+
+const DEFAULTS: Choices = {
+  Live: "ParakeetUnified",
+  Checking: "CohereNano",
+  afterRecording: "Unchanged",
+  assistant: { address: "http://localhost:11434/v1", model: "" },
+};
+
+const openStore = Effect.map(KeyValueStore.KeyValueStore, (store) =>
+  KeyValueStore.toSchemaStore(store, ChoicesSchema),
+);
+
+type Download =
+  | { readonly _tag: "Running"; readonly percent: number }
+  | { readonly _tag: "Failed"; readonly error: DownloadError };
+
+/** What the person chose, and which speech models are there. */
+export class Settings {
+  choices = $state.raw<Choices>(DEFAULTS);
+  /** Empty where speech cannot be transcribed. */
+  models = $state.raw<readonly ModelInfo[]>([]);
+  downloads = $state.raw<Partial<Record<Model, Download>>>({});
+
+  /** Resolves once the choices and models are known. */
+  readonly loaded: Promise<void>;
+
+  readonly #runtime: AppRuntime;
+
+  constructor(runtime: AppRuntime) {
+    this.#runtime = runtime;
+    this.loaded = this.#load();
+  }
+
+  async #load() {
+    this.choices = await this.#runtime.runPromise(
+      Effect.flatMap(openStore, (store) => store.get(KEY)).pipe(
+        Effect.map(Option.getOrUndefined),
+        Effect.catch((error) =>
+          Effect.logWarning("The settings could not be read", error).pipe(Effect.as(undefined)),
+        ),
+        Effect.map((choices) => choices ?? DEFAULTS),
+      ),
+    );
+    await this.#findModels();
+  }
+
+  async change(changes: Partial<Choices>) {
+    this.choices = { ...this.choices, ...changes };
+    const { choices } = this;
+    await this.#runtime.runPromise(
+      Effect.flatMap(openStore, (store) => store.set(KEY, choices)).pipe(
+        Effect.catch((error) => Effect.logError("The settings could not be saved", error)),
+      ),
+    );
+  }
+
+  /** The model to use for this, if there is one. */
+  installed(purpose: Purpose): Model | null {
+    const chosen = this.choices[purpose];
+    return this.models.some(({ model, isInstalled }) => model === chosen && isInstalled)
+      ? chosen
+      : null;
+  }
+
+  /** The chosen models that are not here yet. */
+  get missing() {
+    const { Live, Checking } = this.choices;
+    return this.models.filter(
+      ({ model, isInstalled }) => !isInstalled && (model === Live || model === Checking),
+    );
+  }
+
+  async download(model: Model) {
+    if (this.downloads[model]?._tag === "Running") {
+      return;
+    }
+    const report = (download: Download | undefined) => {
+      const { [model]: _, ...others } = this.downloads;
+      this.downloads = download === undefined ? others : { ...others, [model]: download };
+    };
+    report({ _tag: "Running", percent: 0 });
+    report(
+      await this.#runtime.runPromise(
+        Transcriber.use((transcriber) =>
+          transcriber.download(model, (percent) => {
+            report({ _tag: "Running", percent });
+          }),
+        ).pipe(
+          Effect.match({
+            onSuccess: () => undefined,
+            onFailure: (error): Download => ({ _tag: "Failed", error }),
+          }),
+        ),
+      ),
+    );
+    await this.#findModels();
+  }
+
+  async remove(model: Model) {
+    await this.#runtime.runPromise(
+      Transcriber.use((transcriber) => transcriber.remove(model)).pipe(
+        Effect.catch((error) => Effect.logError("The model could not be removed", error)),
+      ),
+    );
+    await this.#findModels();
+  }
+
+  async #findModels() {
+    this.models = await this.#runtime.runPromise(
+      Transcriber.use((transcriber) => transcriber.models),
+    );
+  }
+}

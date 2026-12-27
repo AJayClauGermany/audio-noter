@@ -34,6 +34,9 @@ cargo-nextest = "0.9.154"
 "apt:librsvg2-dev" = "latest"
 "apt:libwebkit2gtk-4.1-dev" = "latest"
 "apt:libxdo-dev" = "latest"
+# What the microphone and the speech models need
+"apt:cmake" = "latest"
+"apt:libasound2-dev" = "latest"
 
 [bootstrap.hooks.pre-packages]
 # mise installs from outdated lists, which fails once a listed version is gone from the server.

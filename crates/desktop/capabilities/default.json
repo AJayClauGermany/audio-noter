@@ -1,11 +1,14 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "What the frontend may do. Narrow the URLs once you know which servers you call.",
+  "description": "What the frontend may do. It only calls a language model on this computer, so that notes never leave it.",
   "windows": ["main"],
   "permissions": [
     "core:default",
     "notification:default",
-    { "identifier": "http:default", "allow": [{ "url": "https://*" }] }
+    {
+      "identifier": "http:default",
+      "allow": [{ "url": "http://localhost:*" }, { "url": "http://127.0.0.1:*" }]
+    }
   ]
 }

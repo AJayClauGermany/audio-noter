@@ -1,14 +1,21 @@
 import { Effect, Layer } from "effect";
 
 import { Backend } from "../backend.ts";
-import { call } from "../command.ts";
-import init, { greet } from "./wasm/app_wasm.js";
-import wasm from "./wasm/app_wasm_bg.wasm?url";
+import { call, compute } from "../command.ts";
+import { loadCore } from "./wasm.ts";
+import { browse, compare, correct, prompt, readAnswer, tidy } from "./wasm/app_wasm.js";
 
 /** Runs `app-core` in the browser, as WebAssembly. */
 export const WebBackend = Layer.effect(
   Backend,
-  Effect.promise(() => init({ module_or_path: wasm })).pipe(
-    Effect.as({ greet: (name) => call("greet", () => greet(name)) }),
+  loadCore.pipe(
+    Effect.as({
+      browse: (request) => compute("browse", () => browse(request)),
+      compare: (checked, draft) => compute("compare", () => compare(checked, draft)),
+      correct: (body, before, after) => compute("correct", () => correct(body, before, after)),
+      tidy: (markdown) => compute("tidy", () => tidy(markdown)),
+      prompt: (style, markdown) => call("prompt", () => prompt(style, markdown)),
+      readAnswer: (answer) => call("readAnswer", () => readAnswer(answer)),
+    }),
   ),
 );

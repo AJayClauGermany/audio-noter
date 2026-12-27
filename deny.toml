@@ -25,6 +25,15 @@ deny = [
   { crate = "app-storage", reason = "the core and the browser have no files; the CLI may be added here", wrappers = [
     "app-desktop",
   ] },
+  { crate = "app-voice", reason = "browsers have no native microphone, files or speech models", wrappers = [
+    "app-desktop",
+  ] },
+  { crate = "transcribe-cpp", reason = "only app-voice knows which speech model runs", wrappers = [
+    "app-voice",
+  ] },
+  { crate = "handy-recorder", reason = "only app-voice uses the microphone", wrappers = [
+    "app-voice",
+  ] },
 ]
 
 [licenses]

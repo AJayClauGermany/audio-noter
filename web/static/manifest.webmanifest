@@ -1,6 +1,6 @@
 {
-  "name": "App",
-  "short_name": "App",
+  "name": "Audio Noter",
+  "short_name": "Audio Noter",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#ffffff",

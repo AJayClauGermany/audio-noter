@@ -1,0 +1,196 @@
+import { Effect, Match } from "effect";
+
+import type { Library } from "../notes/library.svelte.ts";
+import type { NoteRecording } from "../notes/note.ts";
+import { type Heard, type MicrophoneError, Recorder } from "../platform/recorder.ts";
+import { type Recording, type RecordingError, Recordings } from "../platform/recordings.ts";
+import type { AppRuntime } from "../runtime.ts";
+import type { Settings } from "../settings/settings.svelte.ts";
+import type { Pipeline } from "./pipeline.svelte.ts";
+import { decode, type UnknownSound } from "./sound.ts";
+
+/** How many levels the live waveform shows. */
+const LEVELS = 96;
+
+/** What is happening to the microphone. */
+type State =
+  | { readonly _tag: "Idle" }
+  | { readonly _tag: "Starting" | "Stopping"; readonly noteId: string }
+  | {
+      readonly _tag: "Recording";
+      readonly noteId: string;
+      readonly recordingId: string;
+      readonly startedAt: number;
+      /** Whether the words appear. */
+      readonly isLive: boolean;
+    };
+
+const explain = Match.typeTags<MicrophoneError | RecordingError | UnknownSound>()({
+  MicrophoneUnavailable: ({ message }) => `No microphone can be used: ${message}`,
+  MicrophoneBlocked: () =>
+    "This app may not use the microphone. Allow it in the settings of your system or browser.",
+  RecordingNotSaved: ({ message }) => `The recording could not be saved: ${message}`,
+  AlreadyRecording: () => "Something is being recorded already.",
+  NotRecording: () => "Nothing is being recorded.",
+  RecordingMissing: () => "The recording is gone.",
+  RecordingUnusable: ({ message }) => `The recording cannot be used: ${message}`,
+  UnknownSound: ({ file }) => `“${file}” is not a sound file that can be read here.`,
+});
+
+/** Records into a note. */
+export class Session {
+  state = $state.raw<State>({ _tag: "Idle" });
+  levels = $state.raw<readonly number[]>([]);
+  /** The words so far: some are certain, the last ones may still change. */
+  text = $state.raw({ committed: "", tentative: "" });
+  /** What went wrong last. */
+  problem = $state<string>();
+
+  readonly #runtime: AppRuntime;
+  readonly #library: Library;
+  readonly #settings: Settings;
+  readonly #pipeline: Pipeline;
+
+  constructor(runtime: AppRuntime, library: Library, settings: Settings, pipeline: Pipeline) {
+    this.#runtime = runtime;
+    this.#library = library;
+    this.#settings = settings;
+    this.#pipeline = pipeline;
+  }
+
+  async start(noteId: string) {
+    if (this.state._tag !== "Idle") {
+      return;
+    }
+    this.state = { _tag: "Starting", noteId };
+    this.levels = [];
+    this.text = { committed: "", tentative: "" };
+    this.problem = undefined;
+
+    const recordingId = crypto.randomUUID();
+    // Someone may press the button as soon as the app opens.
+    await this.#settings.loaded;
+    const liveModel = this.#settings.installed("Live");
+    const onHeard = (heard: Heard) => {
+      this.#hear(heard);
+    };
+    this.problem = await this.#runtime.runPromise(
+      Recorder.use((recorder) => recorder.start({ id: recordingId, liveModel, onHeard })).pipe(
+        Effect.match({ onSuccess: () => undefined, onFailure: explain }),
+      ),
+    );
+    this.state =
+      this.problem === undefined
+        ? {
+            _tag: "Recording",
+            noteId,
+            recordingId,
+            startedAt: Date.now(),
+            isLive: liveModel !== null,
+          }
+        : { _tag: "Idle" };
+  }
+
+  /** Ends the recording and writes what was said into the note. */
+  async stop() {
+    const ended = await this.#end();
+    if (ended === undefined) {
+      return;
+    }
+    const { noteId, recordingId, recording, draft } = ended;
+    if (this.#library.get(noteId) === undefined) {
+      await this.#forget(recordingId);
+      return;
+    }
+    await this.#keep(noteId, recordingId, recording);
+    if (draft !== null && draft.words.length > 0) {
+      await this.#library.transcribe(noteId, recordingId, draft, () => ({
+        _tag: "Draft",
+        words: draft.words,
+      }));
+    }
+    this.#pipeline.add(noteId, recordingId);
+  }
+
+  /** Ends the recording and forgets it. */
+  async discard() {
+    const ended = await this.#end();
+    if (ended !== undefined) {
+      await this.#forget(ended.recordingId);
+    }
+  }
+
+  /** Adds a sound file to a note, as if it had been recorded. */
+  async add(noteId: string, file: File) {
+    const id = crypto.randomUUID();
+    const result = await this.#runtime.runPromise(
+      decode(file).pipe(
+        Effect.flatMap((samples) => Recordings.use((recordings) => recordings.save(id, samples))),
+        Effect.catch((error) => Effect.succeed(explain(error))),
+      ),
+    );
+    if (typeof result === "string") {
+      this.problem = result;
+      return;
+    }
+    this.problem = undefined;
+    await this.#keep(noteId, id, result);
+    this.#pipeline.add(noteId, id);
+  }
+
+  async #end() {
+    if (this.state._tag !== "Recording") {
+      return undefined;
+    }
+    const { noteId, recordingId } = this.state;
+    this.state = { _tag: "Stopping", noteId };
+    const finished = await this.#runtime.runPromise(
+      Recorder.use((recorder) => recorder.stop).pipe(
+        Effect.catch((error) => Effect.succeed(explain(error))),
+      ),
+    );
+    this.state = { _tag: "Idle" };
+    if (typeof finished === "string") {
+      this.problem = finished;
+      return undefined;
+    }
+    return { noteId, recordingId, ...finished };
+  }
+
+  async #keep(noteId: string, id: string, { durationMs, waveform }: Recording) {
+    const recording: NoteRecording = {
+      id,
+      durationMs,
+      waveform,
+      transcription: { _tag: "None" },
+    };
+    this.#library.update(noteId, ({ recordings }) => ({ recordings: [...recordings, recording] }));
+    // The sound is on disk already, so its note should be as well.
+    await this.#library.flush();
+  }
+
+  async #forget(recordingId: string) {
+    await this.#runtime.runPromise(
+      Recordings.use((recordings) => recordings.remove(recordingId)).pipe(
+        Effect.catch((error) => Effect.logWarning("A recording could not be deleted", error)),
+      ),
+    );
+  }
+
+  #hear(heard: Heard) {
+    switch (heard._tag) {
+      case "Level":
+        this.levels = [...this.levels, heard.level].slice(-LEVELS);
+        break;
+      case "Text":
+        this.text = { committed: heard.committed, tentative: heard.tentative };
+        break;
+      case "TextFailed":
+        this.problem = `There is no live text, but the recording continues: ${heard.message}`;
+        break;
+      case "Interrupted":
+        this.problem = `The microphone stopped: ${heard.message} What was recorded is kept.`;
+        break;
+    }
+  }
+}
