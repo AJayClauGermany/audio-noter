@@ -6,6 +6,7 @@ import type { PlatformLayer } from "../platform.ts";
 import { TauriBackend } from "./backend.ts";
 import { TauriNotifications } from "./notifications.ts";
 import { TauriStorage } from "./storage.ts";
+import { TauriVoice } from "./voice.ts";
 
 /** Requests go through Rust, so CORS does not apply. Allowed URLs are in `capabilities/`. */
 const TauriHttp = FetchHttpClient.layer.pipe(
@@ -18,4 +19,5 @@ export const TauriPlatform: PlatformLayer = Layer.mergeAll(
   TauriNotifications,
   TauriHttp,
   TauriStorage,
+  TauriVoice,
 );

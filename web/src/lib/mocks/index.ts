@@ -1,24 +1,48 @@
 import { Effect, Layer } from "effect";
-import { HttpClient, HttpClientError } from "effect/http";
+import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
+import { KeyValueStore } from "effect/persistence";
 
-import { Backend } from "../platform/backend.ts";
 import { Notifications, NotificationsBlocked } from "../platform/notifications.ts";
 import type { Platform, PlatformLayer } from "../platform/platform.ts";
-
-/** Replaces some backend methods; the others keep working. */
-const mockBackend = (methods: Partial<Backend["Service"]>) =>
-  Layer.effect(
-    Backend,
-    Effect.map(Backend, (backend) => ({ ...backend, ...methods })),
-  );
+import { library } from "./library.ts";
+import { voice } from "./voice.ts";
 
 /**
  * Situations that are hard to reach by hand. During development, `/?mock=<name>` switches one on;
  * repeat the parameter to combine several. Everything a scenario does not replace stays real.
  */
 const scenarios = {
-  "greet-pending": mockBackend({ greet: () => Effect.never }),
-  "greet-fails": mockBackend({ greet: () => Effect.fail({ _tag: "NameTooLong", max: 3 }) }),
+  ...voice,
+  library,
+  /** Nothing can be saved, as when the disk is full. */
+  "storage-full": Layer.effect(
+    KeyValueStore.KeyValueStore,
+    Effect.map(KeyValueStore.KeyValueStore, (store) => ({
+      ...store,
+      set: () =>
+        Effect.fail(new KeyValueStore.KeyValueStoreError({ method: "set", message: "Disk full" })),
+    })),
+  ),
+  /** A language model that always gives the same answer. */
+  assistant: Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make((request) =>
+      Effect.succeed(
+        HttpClientResponse.fromWeb(
+          request,
+          Response.json({
+            choices: [
+              {
+                message: {
+                  content: "# Plumber\n\n- [ ] Call tomorrow at 8\n- [ ] Ask about the boiler",
+                },
+              },
+            ],
+          }),
+        ),
+      ),
+    ),
+  ),
   "notifications-blocked": Layer.succeed(Notifications, {
     send: () => Effect.fail(new NotificationsBlocked()),
   }),

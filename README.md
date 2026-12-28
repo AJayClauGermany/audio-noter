@@ -1,11 +1,19 @@
-# Rust + Tauri + Svelte template
+# Audio Noter
 
-A template for apps that run on the desktop and as an installable web app, from the same frontend. It also splits cleanly into a pure Rust project or a pure Svelte project.
+Say it, find it later. Press one button and speak: the words appear while you say them, a second speech model checks them once you stop, and everything you said can be searched. All of it happens on your computer.
+
+- **Two opinions.** A fast model writes along. A more careful one of another family listens to the whole recording, corrects the note, and marks the words on which the two disagree. Listen to them, and pick what you meant.
+- **Notes as you know them.** Folders, pinned notes, a list by date, headings, bold, italics and checklists.
+- **The original stays.** Every recording keeps its sound and its words. Click a word to hear it.
+- **Rewriting, if you want it.** Tidy up without any model, or let a language model on your computer make a note more formal, more casual, structured, or a list of tasks. This needs [Ollama](https://ollama.com) or another server that speaks OpenAI's protocol, set up in the settings.
+
+The first start offers to download the speech models, 1.3 GB. The web app records, plays, edits and searches, but cannot transcribe: browsers cannot run these models.
 
 ```text
-crates/core      application logic, no Tauri
-crates/cli       command-line interface to the core, optionally with a terminal interface
+crates/core      application logic: comparing, correcting, searching, tidying
+crates/cli       command-line interface to the core
 crates/storage   key-value storage, as a JSON file or SQLite
+crates/voice     microphone, recordings and speech models
 crates/desktop   Tauri shell around the core
 crates/env       environment variables, generated from .env.schema
 crates/wasm      the core as WebAssembly, for the browser
@@ -47,41 +55,12 @@ This runs an agent in a sandbox, on macOS and Linux. It can edit the project, ru
 
 What it does not cover: an agent can read most other files in your home folder, and environment variables that `.env.schema` does not mention. A token there, or in the address of a Git remote, still works. The code it writes also runs without limits once you run it yourself, so look at the changes first.
 
-## Starting a project
+## Built with
 
-1. In `crates/desktop/tauri.conf.json`, set `productName`, `identifier` and the window `title`. Set the page title in `web/src/app.html` and the names in `web/static/manifest.webmanifest`. The contract checks that name, so update it in `contract.ts` too.
-2. Replace `crates/desktop/icon.svg` and run `mask icons`. Replace the web icons in `web/static/icons`.
-3. Replace the example feature: `greeting.rs` in the core, `greet` in the CLI and its terminal interface, the desktop commands, the WebAssembly functions and `Backend`, `web/src/lib/greeting`, its mocks and tests, and its spec in `openspec/specs/greeting`.
-4. In `crates/desktop/capabilities/default.json`, narrow the allowed URLs to the servers you call.
-5. The terminal interface (`mask tui`) is left out of normal builds. To include it, add `default = ["tui"]` to the features in `crates/cli/Cargo.toml`.
-6. Data is stored in a JSON file. For SQLite, add `default = ["sqlite"]` to the features in `crates/desktop/Cargo.toml`.
-
-Only need half of it?
-
-```bash
-mask eject rust
-```
-
-```bash
-mask eject web
-```
-
-Either way, Mask and mise stay, without the commands and tools that only the other half needs. So do the sandbox for agents and `.env.schema`, which then generates types for the language that is left. CI runs both on every change, so the split cannot quietly break.
-
-## What is included
-
-- **One set of commands:** Mask runs every task, for the frontend, Rust or both. mise pins the tools and sets up a new computer.
-- **Rust:** Clippy with `pedantic`, `nursery`, `cargo` and selected `restriction` lints, cargo-nextest, and cargo-deny for vulnerabilities and licences.
-- **Web:** Vite+ for building, testing, formatting, strict type-aware linting and commit hooks. Svelte 5, SvelteKit, TypeScript 7, Tailwind 4, the shadcn-svelte registry without any components, and Effect 4 with its own diagnostics.
-- **Same app everywhere:** one Rust core, through Tauri on the desktop and as WebAssembly on the web. Storage, HTTP and notifications are services with an implementation for each. One contract tests both.
-- **Agents in a sandbox:** [fence](https://fencesandbox.com) limits files and websites for any agent. [varlock](https://varlock.dev) keeps secrets away from them, and generates types for Rust and TypeScript from one schema.
-- **Architecture as rules:** Fallow finds unused code, copies and forbidden imports in the frontend. cargo-deny and cargo-shear do the same for crates. [AGENTS.md](AGENTS.md) explains when to use a type, a rule or a test.
-- **Proof before tests:** archgate looks for flags that contradict each other and for order that only a comment explains, in Rust, TypeScript and Svelte. For what types cannot express, `mask prove` checks proofs with Kani, which hold for every input. It is optional, and CI only installs it once there is a proof.
-- **Documentation that keeps up:** each change is a prototype, a feature or a repair, with just the documents that it needs. OpenSpec turns them into specs, and archgate checks them. [docs/README.md](docs/README.md) explains how.
-- **The running app reports back:** `mask logs` shows errors from the page, Rust and the build in one place, and `mask slow` says how long each operation took and how often it failed. Slow interactions and SQL are logged too, and a profiling build works with samply. `pnpm dev` runs the app without writing any of it down.
-- **More when you ask for it:** `mask inspect` lets an agent see and click in the real desktop app, `mask browser` finds what makes a page slow, and `mask review` comments on a Svelte component. None of them is installed until its first use.
-- **No drift:** the TypeScript types come from the Rust types, with tauri-specta for the desktop and tsify for the web. SQL is checked against the migrations while compiling. Clippy keeps anything browsers lack out of the core.
-- **Tests at every level:** cargo-nextest for Rust, Playwright for the web app without Tauri, and WebDriver for the real desktop app.
+- [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp) and [handy-recorder](https://crates.io/crates/handy-recorder), by the makers of [Handy](https://github.com/cjpais/Handy), run the speech models and the microphone.
+- [Tiptap](https://tiptap.dev), through [svelte-tiptap](https://github.com/sibiraj-s/svelte-tiptap), is the editor.
+- The waveforms come from [svelte-audio-visualizations](https://github.com/flo-bit/svelte-audio-visualizations), and ideas for the player from [svelte-transcription-player](https://github.com/gstefanic/svelte-transcription-player).
+- The rest is the [Rust, Tauri and Svelte template](https://github.com/AJayClauGermany/rust-tauri-svelte-template). [AGENTS.md](AGENTS.md) describes it.
 
 `tauri-specta` and `specta` are release candidates, so their versions are pinned exactly.
 

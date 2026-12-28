@@ -2,26 +2,89 @@
 
 #![expect(
     clippy::missing_errors_doc,
-    reason = "the error of every function here only means that converting the result failed"
+    reason = "the error of every function here only means that converting a value failed"
 )]
 
 pub mod outcome;
 
-use app_core::{GreetError, Greeting};
+use app_core::{
+    Browse, Comparison, Correction, Listing, Prompt, RewriteError, Style, Transcript, audio,
+};
 use tsify::{Ts, Tsify as _};
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
 
 use crate::outcome::outcomes;
 
 outcomes! {
-    /// What `greet` returns.
-    GreetOutcome = Result<Greeting, GreetError>;
+    /// What `prompt` returns.
+    PromptOutcome = Result<Prompt, RewriteError>;
+    /// What `readAnswer` returns.
+    AnswerOutcome = Result<String, RewriteError>;
 }
 
-/// See `app_core::greet`.
+/// See `app_core::browse`.
 #[wasm_bindgen]
-pub fn greet(name: &str) -> Result<Ts<GreetOutcome>, JsError> {
-    Ok(GreetOutcome::from(name.parse().map(|name| app_core::greet(&name))).into_ts()?)
+pub fn browse(request: &Ts<Browse>) -> Result<Ts<Listing>, JsError> {
+    Ok(app_core::browse(request.to_rust()?).into_ts()?)
+}
+
+/// See `app_core::Transcript::compare`.
+#[wasm_bindgen]
+pub fn compare(
+    checked: &Ts<Transcript>,
+    draft: &Ts<Transcript>,
+) -> Result<Ts<Comparison>, JsError> {
+    Ok(checked.to_rust()?.compare(&draft.to_rust()?).into_ts()?)
+}
+
+/// See `app_core::correct`.
+#[wasm_bindgen]
+pub fn correct(
+    body: &str,
+    before: &Ts<Transcript>,
+    after: &Ts<Transcript>,
+) -> Result<Ts<Correction>, JsError> {
+    Ok(app_core::correct(body, &before.to_rust()?, &after.to_rust()?).into_ts()?)
+}
+
+/// See `app_core::tidy`.
+#[wasm_bindgen]
+#[must_use]
+pub fn tidy(markdown: &str) -> String {
+    app_core::tidy(markdown)
+}
+
+/// See `app_core::prompt`.
+#[wasm_bindgen]
+pub fn prompt(style: &Ts<Style>, markdown: &str) -> Result<Ts<PromptOutcome>, JsError> {
+    Ok(PromptOutcome::from(app_core::prompt(style.to_rust()?, markdown)).into_ts()?)
+}
+
+/// See `app_core::read_answer`.
+#[wasm_bindgen(js_name = readAnswer)]
+pub fn read_answer(answer: &str) -> Result<Ts<AnswerOutcome>, JsError> {
+    Ok(AnswerOutcome::from(app_core::read_answer(answer)).into_ts()?)
+}
+
+/// See `app_core::audio::encode_wav`. The desktop app writes recordings in Rust.
+#[wasm_bindgen(js_name = encodeWav)]
+#[must_use]
+pub fn encode_wav(samples: &[f32]) -> Vec<u8> {
+    audio::encode_wav(samples)
+}
+
+/// See `app_core::audio::loudness`.
+#[wasm_bindgen]
+#[must_use]
+pub fn loudness(samples: &[f32]) -> u8 {
+    audio::loudness(samples)
+}
+
+/// See `app_core::audio::waveform`.
+#[wasm_bindgen]
+#[must_use]
+pub fn waveform(levels: &[u8]) -> Vec<u8> {
+    audio::waveform(levels)
 }
 
 /// Runs once, when the module loads. Panics and logs go to the browser's console.

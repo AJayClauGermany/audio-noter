@@ -7,6 +7,7 @@ compile_error!(
 
 mod commands;
 mod storage;
+mod voice;
 
 use std::path::{Path, PathBuf};
 
@@ -24,7 +25,21 @@ fn ipc() -> Builder<tauri::Wry> {
     Builder::new()
         .error_handling(ErrorHandlingMode::Result)
         .commands(collect_commands![
-            commands::greet,
+            commands::browse,
+            commands::compare,
+            commands::correct,
+            commands::tidy,
+            commands::prompt,
+            commands::read_answer,
+            voice::recording_start,
+            voice::recording_stop,
+            voice::recording_save,
+            voice::recording_load,
+            voice::recording_remove,
+            voice::transcribe,
+            voice::models,
+            voice::model_download,
+            voice::model_remove,
             storage::storage_get,
             storage::storage_set,
             storage::storage_remove,
@@ -78,13 +93,11 @@ pub fn run() -> tauri::Result<()> {
         .plugin(tauri_plugin_http::init())
         .plugin(tauri_plugin_notification::init())
         .setup(|app| {
-            // Lets a development build call servers on this machine, which a release may not.
-            #[cfg(debug_assertions)]
-            app.add_capability(include_str!("../capability-dev.json"))?;
             #[cfg(feature = "inspect")]
             app.add_capability(include_str!("../capability-inspect.json"))?;
 
             app.manage(storage::open(app.handle())?);
+            app.manage(voice::open(app.handle())?);
             Ok(())
         })
         .invoke_handler(ipc().invoke_handler())

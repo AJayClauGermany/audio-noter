@@ -24,22 +24,32 @@ describe.skipIf(unavailable !== undefined)(`desktop app (${unavailable ?? "avail
     expect(results).toEqual((results as string[]).filter((result) => result.startsWith("ok:")));
   });
 
-  test("keeps data after a restart", async () => {
+  test("keeps notes after a restart", async () => {
     await withApp(async ({ evaluate }) => {
       await evaluate(`
-        const input = document.querySelector("input");
-        if (!input) return null;
-        input.value = "Ada";
-        input.dispatchEvent(new Event("input", { bubbles: true }));
-        document.querySelector("form").requestSubmit();
-        return true;
+        const button = document.querySelector("[aria-label='New note without recording']");
+        button?.click();
+        return button && true;
       `);
-      expect(await evaluate(`return document.querySelector("[role=status]")?.textContent`)).toBe(
-        "Hello, Ada!",
-      );
+      await evaluate(`
+        const editor = document.querySelector("[role=textbox]");
+        editor?.focus();
+        return editor && document.execCommand("insertText", false, "Lemons");
+      `);
+      // Notes are saved once nobody has typed for a moment, or when the window loses the focus.
+      await evaluate(`
+        dispatchEvent(new Event("blur"));
+        globalThis.typedAt ??= Date.now();
+        return Date.now() - globalThis.typedAt > 1000 || null;
+      `);
     });
     await withApp(async ({ evaluate }) => {
-      expect(await evaluate(`return document.querySelector("input")?.value || null`)).toBe("Ada");
+      expect(
+        await evaluate(`
+          const notes = document.querySelector("nav[aria-label=Notes]")?.textContent;
+          return notes?.includes("Lemons") || null;
+        `),
+      ).toBe(true);
     });
   });
 });

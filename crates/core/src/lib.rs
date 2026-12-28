@@ -2,6 +2,16 @@
 //!
 //! Put behaviour here and keep the crates that expose it (`app-cli`, `app-desktop`) thin.
 
-mod greeting;
+pub mod audio;
+mod correction;
+mod markdown;
+mod notes;
+mod rewriting;
+mod tidy;
+mod transcript;
 
-pub use greeting::{GreetError, Greeting, MAX_NAME_LENGTH, Name, greet};
+pub use correction::{Correction, correct};
+pub use notes::{Browse, Entry, Fragment, Listing, NoteSummary, Period, Section, browse};
+pub use rewriting::{Prompt, RewriteError, Style, prompt, read_answer};
+pub use tidy::tidy;
+pub use transcript::{Comparison, Passage, Transcript, Word};

@@ -1,10 +1,13 @@
-//! Command-line interface to `app-core`, with an optional terminal interface.
+//! Command-line interface to `app-core`.
 
-#[cfg(feature = "tui")]
-mod tui;
+use std::{
+    fs,
+    io::{self, Read as _, Write as _},
+    path::{Path, PathBuf},
+};
 
-use std::io::{self, IsTerminal as _, Write as _};
-
+use anyhow::Context as _;
+use app_core::{Passage, Transcript, Word};
 use clap::{Parser, Subcommand};
 use tracing_subscriber::{EnvFilter, filter::LevelFilter, fmt::format::FmtSpan};
 
@@ -18,24 +21,15 @@ struct Cli {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Greet someone by name.
-    Greet {
-        /// Who to greet.
-        name: app_core::Name,
+    /// Remove sounds like "um" and words said twice from the text on standard input.
+    Tidy,
+    /// Show where two transcripts of the same recording disagree.
+    Compare {
+        /// A text file with the more accurate transcript.
+        checked: PathBuf,
+        /// A text file with the other one.
+        draft: PathBuf,
     },
-    /// Open the terminal interface.
-    #[cfg(feature = "tui")]
-    Tui,
-}
-
-impl Command {
-    const fn fills_screen(&self) -> bool {
-        match self {
-            Self::Greet { .. } => false,
-            #[cfg(feature = "tui")]
-            Self::Tui => true,
-        }
-    }
 }
 
 fn main() -> anyhow::Result<()> {
@@ -43,26 +37,43 @@ fn main() -> anyhow::Result<()> {
 
     // Logs go to stderr so stdout stays usable in pipes. `RUST_LOG=debug` shows more than warnings,
     // including how long each `#[tracing::instrument]` function took.
-    // They would garble the terminal interface, which only logs if stderr goes elsewhere: `2>log`.
-    if !(command.fills_screen() && io::stderr().is_terminal()) {
-        tracing_subscriber::fmt()
-            .with_env_filter(
-                EnvFilter::builder()
-                    .with_default_directive(LevelFilter::WARN.into())
-                    .from_env_lossy(),
-            )
-            .with_span_events(FmtSpan::CLOSE)
-            .with_writer(io::stderr)
-            .init();
-    }
+    tracing_subscriber::fmt()
+        .with_env_filter(
+            EnvFilter::builder()
+                .with_default_directive(LevelFilter::WARN.into())
+                .from_env_lossy(),
+        )
+        .with_span_events(FmtSpan::CLOSE)
+        .with_writer(io::stderr)
+        .init();
 
     match command {
-        Command::Greet { name } => {
-            let greeting = app_core::greet(&name);
-            writeln!(io::stdout(), "{}", greeting.message)?;
+        Command::Tidy => {
+            let mut text = String::new();
+            io::stdin().read_to_string(&mut text)?;
+            write!(io::stdout(), "{}", app_core::tidy(&text))?;
         }
-        #[cfg(feature = "tui")]
-        Command::Tui => tui::run()?,
+        Command::Compare { checked, draft } => {
+            for passage in read(&checked)?.compare(&read(&draft)?).passages {
+                match passage {
+                    Passage::Agreed { words } => writeln!(io::stdout(), "  {}", join(&words))?,
+                    Passage::Disputed { words, alternative } => {
+                        writeln!(io::stdout(), "+ {}\n- {alternative}", join(&words))?;
+                    }
+                }
+            }
+        }
     }
     Ok(())
+}
+
+fn read(path: &Path) -> anyhow::Result<Transcript> {
+    let text =
+        fs::read_to_string(path).with_context(|| format!("could not read {}", path.display()))?;
+    Ok(Transcript::untimed(&text))
+}
+
+fn join(words: &[Word]) -> String {
+    let texts: Vec<_> = words.iter().map(|word| word.text.as_str()).collect();
+    texts.join(" ")
 }

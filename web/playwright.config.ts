@@ -7,9 +7,16 @@ import { defineConfig, devices } from "@playwright/test";
 // Cloud sandboxes may ship their own Chromium, whose version rarely matches Playwright's.
 const preinstalled = path.join(process.env["PLAYWRIGHT_BROWSERS_PATH"] ?? "", "chromium");
 // The full browser, because Playwright's default headless shell lacks notifications and installing.
-const launchOptions = existsSync(preinstalled)
-  ? { executablePath: preinstalled }
-  : { channel: "chromium" };
+const launchOptions = {
+  ...(existsSync(preinstalled) ? { executablePath: preinstalled } : { channel: "chromium" }),
+  // A microphone that beeps, and permission to use it.
+  args: [
+    "--use-fake-device-for-media-stream",
+    "--use-fake-ui-for-media-stream",
+    // The clicks of component tests do not count as someone's.
+    "--autoplay-policy=no-user-gesture-required",
+  ],
+};
 
 const isCI = process.env["CI"] !== undefined;
 

@@ -4,6 +4,9 @@ import type { KeyValueStore } from "effect/persistence";
 
 import type { Backend } from "./backend.ts";
 import type { Notifications } from "./notifications.ts";
+import type { Recorder } from "./recorder.ts";
+import type { Recordings } from "./recordings.ts";
+import type { Transcriber } from "./transcriber.ts";
 
 /**
  * Everything the app needs from its surroundings. `web/` and `tauri/` both implement all of it, so
@@ -14,6 +17,9 @@ export type Platform =
   | Backend
   | HttpClient.HttpClient
   | KeyValueStore.KeyValueStore
-  | Notifications;
+  | Notifications
+  | Recorder
+  | Recordings
+  | Transcriber;
 
 export type PlatformLayer = Layer.Layer<Platform>;

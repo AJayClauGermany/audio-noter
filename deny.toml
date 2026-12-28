@@ -6,6 +6,9 @@ all-features = true
 [advisories]
 # Only fail on unmaintained crates we depend on directly; Tauri's GTK 3 bindings are unmaintained.
 unmaintained = "workspace"
+ignore = [
+  { id = "RUSTSEC-2026-0724", reason = "tauri-plugin-notification still needs zbus 5, which has no fix. A malicious program of the same user could stop the app's notifications, nothing else. Remove once the plugin uses zbus 6.9" },
+]
 
 [bans]
 multiple-versions = "allow"
@@ -24,6 +27,15 @@ deny = [
   ] },
   { crate = "app-storage", reason = "the core and the browser have no files; the CLI may be added here", wrappers = [
     "app-desktop",
+  ] },
+  { crate = "app-voice", reason = "browsers have no native microphone, files or speech models", wrappers = [
+    "app-desktop",
+  ] },
+  { crate = "transcribe-cpp", reason = "only app-voice knows which speech model runs", wrappers = [
+    "app-voice",
+  ] },
+  { crate = "handy-recorder", reason = "only app-voice uses the microphone", wrappers = [
+    "app-voice",
   ] },
 ]
 

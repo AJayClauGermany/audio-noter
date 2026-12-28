@@ -46,4 +46,11 @@
     "test-only-exports": "error",
     "unused-dev-dependencies": "error",
   },
+  "overrides": [
+    {
+      // State that components get from a context. Fallow does not see what they use of it.
+      "files": ["web/src/lib/**/*.svelte.ts"],
+      "rules": { "unused-class-members": "off" },
+    },
+  ],
 }

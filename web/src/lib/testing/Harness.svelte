@@ -2,6 +2,8 @@
   import { ManagedRuntime } from "effect";
   import type { Component } from "svelte";
 
+  // What is hidden depends on the size of the window.
+  import "../../app.css";
   import type { PlatformLayer } from "../platform/platform.ts";
   import { setRuntime } from "../runtime.ts";
 

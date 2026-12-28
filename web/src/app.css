@@ -11,8 +11,8 @@
   --card-foreground: oklch(0.145 0 0);
   --popover: oklch(1 0 0);
   --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.8 0.16 82);
+  --primary-foreground: oklch(0.24 0.04 82);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --muted: oklch(0.97 0 0);
@@ -22,17 +22,19 @@
   --destructive: oklch(0.577 0.245 27.325);
   --border: oklch(0.922 0 0);
   --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  --ring: oklch(0.75 0.12 82);
+  /* The microphone is on. */
+  --recording: oklch(0.62 0.23 27);
   --chart-1: oklch(0.646 0.222 41.116);
   --chart-2: oklch(0.6 0.118 184.704);
   --chart-3: oklch(0.398 0.07 227.392);
   --chart-4: oklch(0.828 0.189 84.429);
   --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
+  --sidebar: oklch(0.973 0.004 84);
   --sidebar-foreground: oklch(0.145 0 0);
   --sidebar-primary: oklch(0.205 0 0);
   --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent: oklch(0.905 0.085 88);
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
@@ -45,8 +47,8 @@
     --card-foreground: oklch(0.985 0 0);
     --popover: oklch(0.269 0 0);
     --popover-foreground: oklch(0.985 0 0);
-    --primary: oklch(0.922 0 0);
-    --primary-foreground: oklch(0.205 0 0);
+    --primary: oklch(0.8 0.15 84);
+    --primary-foreground: oklch(0.2 0.03 84);
     --secondary: oklch(0.269 0 0);
     --secondary-foreground: oklch(0.985 0 0);
     --muted: oklch(0.269 0 0);
@@ -56,7 +58,8 @@
     --destructive: oklch(0.704 0.191 22.216);
     --border: oklch(1 0 0 / 10%);
     --input: oklch(1 0 0 / 15%);
-    --ring: oklch(0.556 0 0);
+    --ring: oklch(0.65 0.1 84);
+    --recording: oklch(0.66 0.22 25);
     --chart-1: oklch(0.488 0.243 264.376);
     --chart-2: oklch(0.696 0.17 162.48);
     --chart-3: oklch(0.769 0.188 70.08);
@@ -66,7 +69,7 @@
     --sidebar-foreground: oklch(0.985 0 0);
     --sidebar-primary: oklch(0.488 0.243 264.376);
     --sidebar-primary-foreground: oklch(0.985 0 0);
-    --sidebar-accent: oklch(0.269 0 0);
+    --sidebar-accent: oklch(0.42 0.07 84);
     --sidebar-accent-foreground: oklch(0.985 0 0);
     --sidebar-border: oklch(1 0 0 / 10%);
     --sidebar-ring: oklch(0.439 0 0);
@@ -98,6 +101,7 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
+  --color-recording: var(--recording);
   --color-chart-1: var(--chart-1);
   --color-chart-2: var(--chart-2);
   --color-chart-3: var(--chart-3);
@@ -118,5 +122,76 @@
   }
   body {
     @apply bg-background text-foreground;
+  }
+}
+@layer components {
+  /* Also used for `summary`, which cannot share a component with buttons. */
+  .icon-button {
+    @apply text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:ring-ring/50 aria-pressed:bg-accent aria-pressed:text-foreground inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-40 [&_svg]:size-4.5;
+  }
+  .text-button {
+    @apply bg-secondary text-secondary-foreground hover:bg-accent focus-visible:ring-ring/50 inline-flex h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-sm font-medium outline-none focus-visible:ring-3 disabled:pointer-events-none disabled:opacity-50 [&_svg]:size-4;
+  }
+  .field {
+    @apply border-input bg-background focus-visible:border-ring focus-visible:ring-ring/50 h-9 rounded-lg border px-3 text-sm outline-none focus-visible:ring-3;
+  }
+  .dialog {
+    @apply bg-popover text-popover-foreground m-auto max-h-[90dvh] max-w-[calc(100vw-2rem)] min-w-72 overflow-y-auto rounded-2xl border p-5 shadow-xl backdrop:bg-black/40;
+  }
+  .folder-choice {
+    @apply hover:bg-accent focus-visible:bg-accent rounded-lg px-3 py-2 text-left text-sm outline-none;
+  }
+  /* What someone wrote, in the editor. Tailwind removes the browser's own styles. */
+  .prose-note {
+    @apply text-base leading-relaxed outline-none;
+    > * + * {
+      @apply mt-3;
+    }
+    h1 {
+      @apply text-2xl font-bold tracking-tight;
+    }
+    h2 {
+      @apply mt-6 text-lg font-semibold;
+    }
+    h3 {
+      @apply mt-5 font-semibold;
+    }
+    ul:not([data-type="taskList"]) {
+      @apply list-disc pl-6;
+    }
+    ol {
+      @apply list-decimal pl-6;
+    }
+    ul[data-type="taskList"] li {
+      @apply flex gap-2;
+      input {
+        @apply accent-primary mt-1 size-4;
+      }
+      > div {
+        @apply min-w-0 flex-1;
+      }
+      &[data-checked="true"] > div {
+        @apply text-muted-foreground line-through;
+      }
+    }
+    blockquote {
+      @apply text-muted-foreground border-l-2 pl-4;
+    }
+    code {
+      @apply bg-muted rounded px-1 font-mono text-sm;
+    }
+    pre {
+      @apply bg-muted overflow-x-auto rounded-lg p-3;
+      code {
+        @apply p-0;
+      }
+    }
+    a {
+      @apply underline underline-offset-2;
+    }
+    p.is-editor-empty:first-child::before {
+      @apply text-muted-foreground pointer-events-none float-left h-0;
+      content: attr(data-placeholder);
+    }
   }
 }

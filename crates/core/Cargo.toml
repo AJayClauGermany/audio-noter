@@ -15,6 +15,7 @@ wasm = ["dep:tsify", "dep:wasm-bindgen"]
 
 [dependencies]
 serde.workspace = true
+similar = { version = "3.3.0", default-features = false }
 specta = { workspace = true, optional = true }
 thiserror.workspace = true
 tracing.workspace = true

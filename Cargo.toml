@@ -2,7 +2,8 @@
 resolver = "3"
 # Every Rust crate lives in `crates/`, so adding or deleting one needs no edit to `members`.
 members = ["crates/*"]
-# What plain `cargo build`, `cargo nextest run` and so on act on: everything that builds without Tauri.
+# What plain `cargo build`, `cargo nextest run` and so on act on: everything that builds
+# without Tauri or the speech models, whose C++ code takes minutes.
 default-members = ["crates/cli", "crates/core", "crates/env", "crates/storage"]
 
 [workspace.package]
