@@ -20,6 +20,9 @@ interface Ongoing {
   readonly chunks: Float32Array[];
 }
 
+/** A Bluetooth microphone can take seconds to begin. */
+const SLOWEST_START_MS = 10_000;
+
 const explain = (error: unknown): MicrophoneError =>
   error instanceof DOMException && error.name === "NotAllowedError"
     ? { _tag: "MicrophoneBlocked" }
@@ -47,8 +50,16 @@ const open = async ({ id, onHeard }: RecordingRequest): Promise<Ongoing> => {
         onHeard({ _tag: "Level", level: loudness(merge(chunks.slice(-chunksPerLevel))) });
       }
     });
+    // Otherwise someone sees that it records, and their first word is lost.
+    const listens = new Promise((resolve, reject) => {
+      microphone.port.addEventListener("message", resolve, { once: true });
+      setTimeout(() => {
+        reject(new Error("The microphone is silent."));
+      }, SLOWEST_START_MS);
+    });
     microphone.port.start();
     context.createMediaStreamSource(stream).connect(microphone);
+    await listens;
     for (const track of stream.getTracks()) {
       track.addEventListener("ended", () => {
         onHeard({ _tag: "Interrupted", message: "The microphone was disconnected." });

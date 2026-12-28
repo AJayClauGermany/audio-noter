@@ -12,7 +12,7 @@ Each example in the specs names its proof here. Component tests are in `web/src/
 ## 2. Sound and speech
 
 - [x] 2.1 Record, keep and remove recordings with `app-voice`. The contract, in the real desktop app and with a virtual microphone.
-- [x] 2.2 The same in the browser. The contract, in Chromium with its test microphone.
+- [x] 2.2 The same in the browser. The contract, in Chromium with its test microphone. It failed once on a busy computer, because recording was reported before the microphone was ready. It now waits, and passed 11 times under load.
 - [x] 2.3 Download models and refuse damaged ones. All four were downloaded and match their checksums. A unit test shows that an unfinished download does not count as installed.
 - [x] 2.4 Transcribe live and afterwards. Tried with recordings of people, German, noise and silence, see the design.
 
