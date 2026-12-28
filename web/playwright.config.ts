@@ -10,7 +10,12 @@ const preinstalled = path.join(process.env["PLAYWRIGHT_BROWSERS_PATH"] ?? "", "c
 const launchOptions = {
   ...(existsSync(preinstalled) ? { executablePath: preinstalled } : { channel: "chromium" }),
   // A microphone that beeps, and permission to use it.
-  args: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"],
+  args: [
+    "--use-fake-device-for-media-stream",
+    "--use-fake-ui-for-media-stream",
+    // The clicks of component tests do not count as someone's.
+    "--autoplay-policy=no-user-gesture-required",
+  ],
 };
 
 const isCI = process.env["CI"] !== undefined;

@@ -139,3 +139,55 @@ test("offers the speech models once, and uses them", async () => {
   await record();
   expect(screen.getByRole("region", { name: "Now recording" }).textContent).toContain("plumber");
 });
+
+test("keeps nothing of a discarded recording", async () => {
+  open("voice");
+  await record();
+  await press("Discard");
+  await waitFor(() => {
+    expect(screen.queryByRole("region", { name: "Now recording" })).toBeNull();
+  });
+  expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
+  expect(text()).toBe("");
+});
+
+test("plays from a word", async () => {
+  open("voice");
+  await record();
+  await press("Stop");
+  await press("2 places to check");
+  await press("plumber");
+  // It is the fourth word, and each takes 300 ms.
+  await waitFor(() => {
+    expect(document.querySelector("audio")?.currentTime).toBeGreaterThanOrEqual(0.9);
+  });
+});
+
+test("tidies each recording if someone wants that", async () => {
+  open("voice");
+  await press("Settings");
+  await userEvent.selectOptions(screen.getByLabelText(/Text of new recordings/u), "Tidied");
+  await press("Close settings");
+  await record();
+  await press("Stop");
+  await waitFor(() => {
+    expect(text()).toMatch(/^Call the plumber tomorrow at 8\./u);
+  });
+});
+
+test("has a folder for as long as a note is in it", async () => {
+  open("library");
+  const folders = await screen.findByRole("navigation", { name: "Folders" });
+  await press(/^Read the chapter/u);
+  await userEvent.click(screen.getByText("Move to a folder…"));
+  await userEvent.type(screen.getByLabelText("New folder"), "Ideas");
+  await press("Move");
+  await userEvent.click(await within(folders).findByRole("button", { name: /^Ideas/u }));
+
+  await userEvent.click(screen.getByText("Move to a folder…"));
+  await press("No folder");
+  await waitFor(() => {
+    expect(within(folders).queryByRole("button", { name: /Ideas/u })).toBeNull();
+  });
+  expect(screen.getByRole("button", { name: /^Renovation/u })).toBeTruthy();
+});

@@ -70,8 +70,19 @@ export class Playback {
   }
 
   async #play() {
-    if (this.source !== undefined) {
-      await this.element?.play();
+    const { element } = this;
+    if (this.source === undefined || element === undefined) {
+      return;
     }
+    await this.#runtime.runPromise(
+      Effect.tryPromise(() => element.play()).pipe(
+        // Someone left the note or paused before it began.
+        Effect.catchIf(
+          ({ cause }) => cause instanceof DOMException && cause.name === "AbortError",
+          () => Effect.void,
+        ),
+        Effect.catch((error) => Effect.logWarning("A recording could not be played", error)),
+      ),
+    );
   }
 }

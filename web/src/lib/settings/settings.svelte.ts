@@ -37,7 +37,8 @@ export type AfterRecording = Choices["afterRecording"];
 export type Assistant = Choices["assistant"];
 
 const DEFAULTS: Choices = {
-  Live: "ParakeetUnified",
+  // Parakeet is more accurate, but writes nonsense when it hears anything but English.
+  Live: navigator.language.startsWith("en") ? "ParakeetUnified" : "NemotronStreaming",
   Checking: "CohereNano",
   afterRecording: "Unchanged",
   assistant: { address: "http://localhost:11434/v1", model: "" },

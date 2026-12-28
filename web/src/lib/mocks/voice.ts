@@ -70,11 +70,33 @@ const spokenInto = Layer.sync(Recorder, () => {
   };
 });
 
+/** Silence, as long as what someone says, so that it can be played. */
+const silence = () => {
+  const bytes = 2 * 8000 * 5;
+  const header = new DataView(new ArrayBuffer(44));
+  const write = (at: number, text: string) => {
+    new Uint8Array(header.buffer).set(new TextEncoder().encode(text), at);
+  };
+  write(0, "RIFF");
+  header.setUint32(4, 36 + bytes, true);
+  write(8, "WAVEfmt ");
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 1, true);
+  header.setUint32(24, 8000, true);
+  header.setUint32(28, 2 * 8000, true);
+  header.setUint16(32, 2, true);
+  header.setUint16(34, 16, true);
+  write(36, "data");
+  header.setUint32(40, bytes, true);
+  return new Blob([header, new Uint8Array(bytes)], { type: "audio/wav" });
+};
+
 const inMemory = Layer.sync(Recordings, () => {
   const sounds = new Map<string, Blob>();
   return {
-    save: (id) => Effect.sync(() => (sounds.set(id, new Blob()), SPOKEN)),
-    load: (id) => Effect.succeed(sounds.get(id) ?? new Blob()),
+    save: (id) => Effect.sync(() => (sounds.set(id, silence()), SPOKEN)),
+    load: (id) => Effect.succeed(sounds.get(id) ?? silence()),
     remove: (id) => Effect.sync(() => void sounds.delete(id)),
   };
 });

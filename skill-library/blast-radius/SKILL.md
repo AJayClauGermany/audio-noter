@@ -16,7 +16,7 @@ Anyone can list the callers. Look for what a search does not show, and prove you
    - The other side of a boundary: the same type through Tauri and through WebAssembly, and `bindings.ts`.
    - Data that already exists: `localStorage`, the JSON file, SQLite after a migration. Can the new version read what the old one wrote?
    - The other platform. What works in a browser may differ in the desktop app's webview.
-   - Features that are off by default: `sqlite` and `tui`.
+   - A feature that is off by default: `sqlite`.
    - The version of a library that is actually installed. Read its source.
 4. **Prove the fact.** Reading the line is weak evidence. A test or a script that runs the real code and would fail if you were wrong is good. Seeing it in the running app is best.
 

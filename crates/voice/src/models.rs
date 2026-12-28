@@ -1,6 +1,7 @@
 //! Which speech models there are, and which of them are on this computer.
 
 use std::{
+    error::Error as _,
     fs, io,
     path::{Path, PathBuf},
 };
@@ -81,9 +82,15 @@ impl From<io::Error> for DownloadError {
 
 impl From<reqwest::Error> for DownloadError {
     fn from(error: reqwest::Error) -> Self {
-        Self::DownloadFailed {
-            message: error.without_url().to_string(),
+        // It only says "error sending request" itself. What led to it says why.
+        let error = error.without_url();
+        let mut message = error.to_string();
+        let mut cause = error.source();
+        while let Some(error) = cause {
+            message = error.to_string();
+            cause = error.source();
         }
+        Self::DownloadFailed { message }
     }
 }
 

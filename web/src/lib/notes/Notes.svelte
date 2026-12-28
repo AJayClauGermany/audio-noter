@@ -17,7 +17,7 @@
   const { library, session } = app;
 
   /** Only the notes of this folder are listed. All of them if null. */
-  let folder = $state<string | null>(null);
+  let chosenFolder = $state<string | null>(null);
   let selected = $state<string>();
 
   const note = $derived(selected === undefined ? undefined : library.get(selected));
@@ -25,6 +25,10 @@
     [...new Set(library.notes.map((it) => it.folder).filter((it) => it !== null))].toSorted(
       (a, b) => a.localeCompare(b),
     ),
+  );
+  // It is gone once its last note has left.
+  const folder = $derived(
+    chosenFolder !== null && folders.includes(chosenFolder) ? chosenFolder : null,
   );
   const isRecording = $derived(session.state._tag !== "Idle");
 
@@ -67,7 +71,7 @@
   <button
     type="button"
     aria-current={folder === name}
-    onclick={() => (folder = name)}
+    onclick={() => (chosenFolder = name)}
     class="aria-current:bg-sidebar-accent aria-current:text-sidebar-accent-foreground hover:bg-accent/60 focus-visible:ring-ring/50 flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-sm outline-none focus-visible:ring-3"
   >
     {#if name === null}<NotebookText class="size-4" />{:else}<Folder class="size-4" />{/if}
@@ -98,7 +102,7 @@
         aria-label="Folder"
         class="min-w-0 flex-1 truncate bg-transparent px-1 text-lg font-bold lg:hidden"
         value={folder ?? ""}
-        onchange={({ currentTarget }) => (folder = currentTarget.value || null)}
+        onchange={({ currentTarget }) => (chosenFolder = currentTarget.value || null)}
       >
         <option value="">All notes</option>
         {#each folders as name (name)}<option value={name}>{name}</option>{/each}

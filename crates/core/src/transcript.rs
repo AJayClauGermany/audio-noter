@@ -212,12 +212,23 @@ fn join(words: &[Word]) -> String {
     texts.join(" ")
 }
 
+/// Models write small numbers either way.
+const NUMBERS: [&str; 13] = [
+    "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+    "eleven", "twelve",
+];
+
 /// What a word sounds like, whatever its capitals and punctuation.
 pub(crate) fn key(word: &str) -> String {
-    word.chars()
+    let letters: String = word
+        .chars()
         .filter(|character| character.is_alphanumeric())
         .flat_map(char::to_lowercase)
-        .collect()
+        .collect();
+    NUMBERS
+        .iter()
+        .position(|number| *number == letters)
+        .map_or(letters, |number| number.to_string())
 }
 
 #[cfg(test)]
@@ -257,6 +268,7 @@ mod tests {
             ("Well, it's a follow-up.", "well its a follow up"),
             ("So we wait.", "So, um, we wait"),
             ("Uh, so we wait.", "so we wait"),
+            ("Four of twelve.", "4 of 12"),
         ] {
             assert_eq!(compare(checked, draft), [agreed(checked)]);
         }
