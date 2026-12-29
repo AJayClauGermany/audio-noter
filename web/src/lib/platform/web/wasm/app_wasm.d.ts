@@ -6,20 +6,6 @@
 export type Outcome<T, E> = { status: "ok"; data: T } | { status: "error"; error: E };
 
 /**
- * A note after its text was corrected.
- */
-export interface Correction {
-    /**
-     * The note, in Markdown.
-     */
-    body: string;
-    /**
-     * How many corrections were left out, because the person had changed that part of the note.
-     */
-    missed: number;
-}
-
-/**
  * A note in the list.
  */
 export interface Entry {
@@ -38,9 +24,67 @@ export interface Entry {
 }
 
 /**
+ * A note that can be read without this app.
+ */
+export interface Document {
+    /**
+     * What to call the file, before `.md`.
+     */
+    name: FileName;
+    /**
+     * The whole note.
+     */
+    markdown: string;
+    /**
+     * The sound files that comments in the text name.
+     */
+    sounds: SoundFile[];
+}
+
+/**
+ * A note.
+ */
+export interface Contents {
+    /**
+     * Its text, in Markdown.
+     */
+    body: string;
+    /**
+     * Its recordings, in any order. Those without a line in the body are not part of the text.
+     */
+    recordings: Recorded[];
+}
+
+/**
  * A part of a transcript that a second model confirmed or not.
  */
 export type Passage = { _tag: "Agreed"; words: Word[] } | { _tag: "Disputed"; words: Word[]; alternative: string };
+
+/**
+ * A recording of a note.
+ */
+export interface Recorded {
+    /**
+     * Identifies it.
+     */
+    id: string;
+    /**
+     * What the person called it. Empty if they did not.
+     */
+    name: string;
+    /**
+     * A shorter version of what was said, in Markdown.
+     */
+    summary: string | null;
+    /**
+     * Everything that was said.
+     */
+    transcript: Transcript;
+    /**
+     * Whether its sound still exists.
+     */
+    hasSound: boolean;
+}
 
 /**
  * A spoken word, with the punctuation that belongs to it.
@@ -83,7 +127,7 @@ export interface Transcript {
 /**
  * How a note should read.
  */
-export type Style = "Polished" | "Formal" | "Casual" | "Structured" | "Tasks";
+export type Style = "Summarized" | "Polished" | "Formal" | "Casual" | "Structured" | "Tasks";
 
 /**
  * Notes of the same period, with the newest first.
@@ -114,6 +158,12 @@ export interface Fragment {
 }
 
 /**
+ * The name of a file, without its extension. Has no characters that a system forbids or that could
+ * lead to another folder, whatever it is made from.
+ */
+export type FileName = string;
+
+/**
  * The notes to show.
  */
 export interface Listing {
@@ -121,6 +171,20 @@ export interface Listing {
      * In the order of [`Period`].
      */
     sections: Section[];
+}
+
+/**
+ * The sound of a recording that belongs next to a document.
+ */
+export interface SoundFile {
+    /**
+     * Identifies the recording.
+     */
+    id: string;
+    /**
+     * What to call the file, before `.wav`. No two of a document are the same.
+     */
+    name: FileName;
 }
 
 /**
@@ -142,13 +206,13 @@ export interface NoteSummary {
      */
     id: string;
     /**
-     * What it says, in Markdown.
+     * What it says, in Markdown, with a line for each recording.
      */
     body: string;
     /**
-     * Everything said in its recordings, even if it was edited out of the body.
+     * Its recordings, even if they are not in the body.
      */
-    spoken: string;
+    recordings: Said[];
     /**
      * The folder it is in, if any.
      */
@@ -161,6 +225,28 @@ export interface NoteSummary {
      * When it last changed, in seconds since 1970.
      */
     changedAt: number;
+}
+
+/**
+ * What the list needs to know about a recording.
+ */
+export interface Said {
+    /**
+     * Identifies it.
+     */
+    id: string;
+    /**
+     * What the person called it. Empty if they did not.
+     */
+    name: string;
+    /**
+     * A shorter version of what was said, in Markdown.
+     */
+    summary: string | null;
+    /**
+     * Everything that was said.
+     */
+    spoken: string;
 }
 
 /**
@@ -209,6 +295,11 @@ export interface Prompt {
 }
 
 /**
+ * What to write in place of a recording.
+ */
+export type Detail = "Summaries" | "Everything";
+
+/**
  * Why a note could not be rewritten.
  */
 export type RewriteError = { _tag: "NothingToRewrite" } | { _tag: "NoAnswer" };
@@ -225,11 +316,6 @@ export function browse(request: Browse): Listing;
 export function compare(checked: Transcript, draft: Transcript): Comparison;
 
 /**
- * See `app_core::correct`.
- */
-export function correct(body: string, before: Transcript, after: Transcript): Correction;
-
-/**
  * See `app_core::audio::encode_wav`. The desktop app writes recordings in Rust.
  */
 export function encodeWav(samples: Float32Array | number[]): Uint8Array;
@@ -238,6 +324,11 @@ export function encodeWav(samples: Float32Array | number[]): Uint8Array;
  * See `app_core::audio::loudness`.
  */
 export function loudness(samples: Float32Array | number[]): number;
+
+/**
+ * See `app_core::place`.
+ */
+export function place(contents: Contents): string;
 
 /**
  * See `app_core::prompt`.
@@ -264,20 +355,26 @@ export function tidy(markdown: string): string;
  */
 export function waveform(levels: Uint8Array | number[]): Uint8Array;
 
+/**
+ * See `app_core::write_out`.
+ */
+export function writeOut(contents: Contents, detail: Detail, with_sound: boolean): Document;
+
 export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembly.Module;
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
     readonly browse: (a: any) => [number, number, number];
     readonly compare: (a: any, b: any) => [number, number, number];
-    readonly correct: (a: number, b: number, c: any, d: any) => [number, number, number];
     readonly encodeWav: (a: number, b: number) => [number, number];
     readonly loudness: (a: number, b: number) => number;
+    readonly place: (a: any) => [number, number, number, number];
     readonly prompt: (a: any, b: number, c: number) => [number, number, number];
     readonly readAnswer: (a: number, b: number) => [number, number, number];
     readonly start: () => void;
     readonly tidy: (a: number, b: number) => [number, number];
     readonly waveform: (a: number, b: number) => [number, number];
+    readonly writeOut: (a: any, b: any, c: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
     readonly __wbindgen_free: (a: number, b: number, c: number) => void;

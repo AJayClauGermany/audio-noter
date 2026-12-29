@@ -8,7 +8,7 @@ Takes down sound with one action, keeps it with a note, and plays it back so tha
 
 ### Requirement: Record with one action
 
-The app SHALL start to record as soon as someone asks for it, with a button or with Ctrl+Shift+Space (⌘+Shift+Space on a Mac). It SHALL use the open note, or a new one if none is open.
+The app SHALL start to record as soon as someone asks for it, with a button or with Ctrl+Shift+Space (⌘+Shift+Space on a Mac). It SHALL use the open note, or a new one if none is open or if someone chose that. The button SHALL say which.
 
 #### Scenario: No note is open
 
@@ -17,12 +17,17 @@ The app SHALL start to record as soon as someone asks for it, with a button or w
 
 #### Scenario: A note is open
 
-- **WHEN** someone presses the microphone in a note that has one recording
+- **WHEN** someone presses Record while a note is open that has one recording
 - **THEN** the new recording is added to that note
+
+#### Scenario: Always a new note
+
+- **WHEN** someone chose "New note" next to the button, and presses Record while a note is open
+- **THEN** a new note opens, and the recording is in there
 
 ### Requirement: Keep the sound
 
-The app SHALL keep every recording that was not discarded, on this computer, until someone removes it or its note.
+The app SHALL keep every recording that was not discarded, on this computer, until someone deletes it, its sound or its note.
 
 #### Scenario: After a restart
 
@@ -33,6 +38,11 @@ The app SHALL keep every recording that was not discarded, on this computer, unt
 
 - **WHEN** someone presses Discard while recording
 - **THEN** nothing of it is kept
+
+#### Scenario: Only the words are needed
+
+- **WHEN** someone deletes only the sound of a recording
+- **THEN** what was said stays where it is, and can no longer be played
 
 ### Requirement: Say why nothing can be recorded
 
@@ -60,3 +70,40 @@ The app SHALL add a sound file to a note as if it had been recorded there.
 
 - **WHEN** someone adds an audio file to a note, and a model for checking is installed
 - **THEN** it can be played, and is transcribed
+
+### Requirement: Keep recordings where they were made
+
+The app SHALL show each recording in the text, where someone was writing when it began, or at the end if they were not. Removing it from the text SHALL NOT delete it.
+
+#### Scenario: Below a heading
+
+- **WHEN** someone records while the cursor is in the last line below "To do", and "Ideas" follows
+- **THEN** the recording is below "To do" and above "Ideas"
+
+#### Scenario: Removed from the text
+
+- **WHEN** someone selects all of a note and presses Backspace
+- **THEN** its recordings are listed below the text, and can be put back
+
+#### Scenario: A note from an earlier version
+
+- **WHEN** someone opens a note that was made when recordings were above the text
+- **THEN** each recording is where its words were, or at the top if someone had edited them
+
+### Requirement: Show what a recording says
+
+The app SHALL show the summary of a recording, or what was said if it has none, and whether it was checked. It SHALL show every word in the same place when someone opens it.
+
+#### Scenario: With a summary
+
+- **WHEN** a recording has a summary, and someone opens it
+- **THEN** the summary and every word are shown
+
+### Requirement: Name recordings
+
+The app SHALL let people name each recording.
+
+#### Scenario: A name
+
+- **WHEN** someone names a recording "Call with Ada"
+- **THEN** its card and its exported file have that name

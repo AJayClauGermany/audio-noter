@@ -3,14 +3,15 @@
 export const memory: WebAssembly.Memory;
 export const browse: (a: any) => [number, number, number];
 export const compare: (a: any, b: any) => [number, number, number];
-export const correct: (a: number, b: number, c: any, d: any) => [number, number, number];
 export const encodeWav: (a: number, b: number) => [number, number];
 export const loudness: (a: number, b: number) => number;
+export const place: (a: any) => [number, number, number, number];
 export const prompt: (a: any, b: number, c: number) => [number, number, number];
 export const readAnswer: (a: number, b: number) => [number, number, number];
 export const start: () => void;
 export const tidy: (a: number, b: number) => [number, number];
 export const waveform: (a: number, b: number) => [number, number];
+export const writeOut: (a: any, b: any, c: number) => [number, number, number];
 export const __wbindgen_malloc: (a: number, b: number) => number;
 export const __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
 export const __wbindgen_free: (a: number, b: number, c: number) => void;

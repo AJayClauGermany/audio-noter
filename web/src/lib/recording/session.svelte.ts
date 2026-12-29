@@ -1,7 +1,8 @@
 import { Effect, Match } from "effect";
 
 import type { Library } from "../notes/library.svelte.ts";
-import type { NoteRecording } from "../notes/note.ts";
+import { type NoteRecording, now } from "../notes/note.ts";
+import type { Transcript } from "../platform/backend.ts";
 import { type Heard, type MicrophoneError, Recorder } from "../platform/recorder.ts";
 import { type Recording, type RecordingError, Recordings } from "../platform/recordings.ts";
 import type { AppRuntime } from "../runtime.ts";
@@ -15,7 +16,8 @@ const LEVELS = 96;
 /** What is happening to the microphone. */
 type State =
   | { readonly _tag: "Idle" }
-  | { readonly _tag: "Starting" | "Stopping"; readonly noteId: string }
+  | { readonly _tag: "Starting"; readonly noteId: string }
+  | { readonly _tag: "Stopping"; readonly noteId: string; readonly recordingId: string }
   | {
       readonly _tag: "Recording";
       readonly noteId: string;
@@ -79,19 +81,17 @@ export class Session {
         Effect.match({ onSuccess: () => undefined, onFailure: explain }),
       ),
     );
-    this.state =
-      this.problem === undefined
-        ? {
-            _tag: "Recording",
-            noteId,
-            recordingId,
-            startedAt: Date.now(),
-            isLive: liveModel !== null,
-          }
-        : { _tag: "Idle" };
+    if (this.problem !== undefined) {
+      this.state = { _tag: "Idle" };
+      return;
+    }
+    const startedAt = Date.now();
+    this.state = { _tag: "Recording", noteId, recordingId, startedAt, isLive: liveModel !== null };
+    // Now rather than at the end, because the person may go on writing.
+    this.#library.insertRecording(noteId, recordingId);
   }
 
-  /** Ends the recording and writes what was said into the note. */
+  /** Ends the recording and adds it to the note. */
   async stop() {
     const ended = await this.#end();
     if (ended === undefined) {
@@ -99,16 +99,13 @@ export class Session {
     }
     const { noteId, recordingId, recording, draft } = ended;
     if (this.#library.get(noteId) === undefined) {
+      this.state = { _tag: "Idle" };
       await this.#forget(recordingId);
       return;
     }
-    await this.#keep(noteId, recordingId, recording);
-    if (draft !== null && draft.words.length > 0) {
-      await this.#library.transcribe(noteId, recordingId, draft, () => ({
-        _tag: "Draft",
-        words: draft.words,
-      }));
-    }
+    const saved = this.#keep(noteId, recordingId, "", recording, draft?.words);
+    this.state = { _tag: "Idle" };
+    await saved;
     this.#pipeline.add(noteId, recordingId);
   }
 
@@ -116,6 +113,8 @@ export class Session {
   async discard() {
     const ended = await this.#end();
     if (ended !== undefined) {
+      this.state = { _tag: "Idle" };
+      this.#library.takeOut(ended.noteId, ended.recordingId);
       await this.#forget(ended.recordingId);
     }
   }
@@ -134,7 +133,8 @@ export class Session {
       return;
     }
     this.problem = undefined;
-    await this.#keep(noteId, id, result);
+    this.#library.insertRecording(noteId, id);
+    await this.#keep(noteId, id, file.name.replace(/\.[^.]+$/u, ""), result);
     this.#pipeline.add(noteId, id);
   }
 
@@ -143,26 +143,37 @@ export class Session {
       return undefined;
     }
     const { noteId, recordingId } = this.state;
-    this.state = { _tag: "Stopping", noteId };
+    this.state = { _tag: "Stopping", noteId, recordingId };
     const finished = await this.#runtime.runPromise(
       Recorder.use((recorder) => recorder.stop).pipe(
         Effect.catch((error) => Effect.succeed(explain(error))),
       ),
     );
-    this.state = { _tag: "Idle" };
     if (typeof finished === "string") {
+      this.state = { _tag: "Idle" };
       this.problem = finished;
+      this.#library.takeOut(noteId, recordingId);
       return undefined;
     }
     return { noteId, recordingId, ...finished };
   }
 
-  async #keep(noteId: string, id: string, { durationMs, waveform }: Recording) {
+  async #keep(
+    noteId: string,
+    id: string,
+    name: string,
+    { durationMs, waveform }: Recording,
+    words: Transcript["words"] = [],
+  ) {
     const recording: NoteRecording = {
       id,
+      name,
+      addedAt: now(),
       durationMs,
       waveform,
-      transcription: { _tag: "None" },
+      summary: null,
+      hasSound: true,
+      transcription: words.length > 0 ? { _tag: "Draft", words } : { _tag: "None" },
     };
     this.#library.update(noteId, ({ recordings }) => ({ recordings: [...recordings, recording] }));
     // The sound is on disk already, so its note should be as well.

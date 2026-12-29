@@ -9,6 +9,7 @@ export const STYLES: readonly {
   readonly description: string;
 }[] = [
   { name: "Tidied", label: "Tidy up", description: "Removes “um” and repeated words" },
+  { name: "Summarized", label: "Summarise", description: "What matters, in a few sentences" },
   { name: "Polished", label: "Polish", description: "Corrects the text, keeps the tone" },
   { name: "Formal", label: "More formal", description: "As to someone you do not know" },
   { name: "Casual", label: "More casual", description: "As to a friend" },

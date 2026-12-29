@@ -7,10 +7,10 @@
 
 use std::sync::Arc;
 
-use app_core::Transcript;
+use app_core::{Document, Transcript};
 use app_voice::{
-    DownloadError, Finished, Heard, MicrophoneError, Model, ModelInfo, Recording, RecordingError,
-    RecordingId, TranscribeError, Voice,
+    DownloadError, ExportError, Finished, Heard, MicrophoneError, Model, ModelInfo, Recording,
+    RecordingError, RecordingId, TranscribeError, Voice,
 };
 use tauri::{
     AppHandle, Manager as _, State, async_runtime,
@@ -102,6 +102,22 @@ pub(crate) async fn recording_remove(
     id: RecordingId,
 ) -> Result<(), RecordingError> {
     run(&voice, move |voice| voice.remove(&id)).await
+}
+
+#[tauri::command]
+pub(crate) async fn export(
+    app: AppHandle,
+    voice: State<'_, AppVoice>,
+    document: Document,
+) -> Result<String, ExportError> {
+    let folders = app.path();
+    let folder = folders
+        .download_dir()
+        .or_else(|_| folders.home_dir())
+        .map_err(|error| ExportError::NotExported {
+            message: error.to_string(),
+        })?;
+    run(&voice, move |voice| voice.export(&folder, &document)).await
 }
 
 #[tauri::command]

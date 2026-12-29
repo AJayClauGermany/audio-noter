@@ -8,7 +8,9 @@ import { commands } from "./bindings.ts";
 export const TauriBackend = Layer.succeed(Backend, {
   browse: (request) => compute("browse", () => commands.browse(request)),
   compare: (checked, draft) => compute("compare", () => commands.compare(checked, draft)),
-  correct: (body, before, after) => compute("correct", () => commands.correct(body, before, after)),
+  place: (contents) => compute("place", () => commands.place(contents)),
+  writeOut: (contents, detail, withSound) =>
+    compute("writeOut", () => commands.writeOut(contents, detail, withSound)),
   tidy: (markdown) => compute("tidy", () => commands.tidy(markdown)),
   prompt: (style, markdown) => call("prompt", () => commands.prompt(style, markdown)),
   readAnswer: (answer) => call("readAnswer", () => commands.readAnswer(answer)),

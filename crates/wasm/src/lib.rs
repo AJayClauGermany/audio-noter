@@ -8,7 +8,8 @@
 pub mod outcome;
 
 use app_core::{
-    Browse, Comparison, Correction, Listing, Prompt, RewriteError, Style, Transcript, audio,
+    Browse, Comparison, Contents, Detail, Document, Listing, Prompt, RewriteError, Style,
+    Transcript, audio,
 };
 use tsify::{Ts, Tsify as _};
 use wasm_bindgen::{JsError, prelude::wasm_bindgen};
@@ -37,14 +38,20 @@ pub fn compare(
     Ok(checked.to_rust()?.compare(&draft.to_rust()?).into_ts()?)
 }
 
-/// See `app_core::correct`.
+/// See `app_core::place`.
 #[wasm_bindgen]
-pub fn correct(
-    body: &str,
-    before: &Ts<Transcript>,
-    after: &Ts<Transcript>,
-) -> Result<Ts<Correction>, JsError> {
-    Ok(app_core::correct(body, &before.to_rust()?, &after.to_rust()?).into_ts()?)
+pub fn place(contents: &Ts<Contents>) -> Result<String, JsError> {
+    Ok(app_core::place(&contents.to_rust()?))
+}
+
+/// See `app_core::write_out`.
+#[wasm_bindgen(js_name = writeOut)]
+pub fn write_out(
+    contents: &Ts<Contents>,
+    detail: &Ts<Detail>,
+    with_sound: bool,
+) -> Result<Ts<Document>, JsError> {
+    Ok(app_core::write_out(&contents.to_rust()?, detail.to_rust()?, with_sound).into_ts()?)
 }
 
 /// See `app_core::tidy`.

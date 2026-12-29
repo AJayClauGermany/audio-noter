@@ -3,6 +3,7 @@ import { HttpClient, HttpClientResponse } from "effect/http";
 import { KeyValueStore } from "effect/persistence";
 
 import { Backend, type Transcript } from "./backend.ts";
+import { Exporter } from "./exporter.ts";
 import { Notifications } from "./notifications.ts";
 import type { Platform } from "./platform.ts";
 import { Recorder } from "./recorder.ts";
@@ -36,6 +37,13 @@ const callsRust: Check = Effect.gen(function* () {
       { _tag: "Disputed", words: heard("Zoë", "is", "8").words.slice(2), alternative: "late" },
     ],
   });
+  const said = { id: "a", name: "Zoë", summary: null, transcript: heard("Hi."), hasSound: true };
+  const contents = { body: "![](recording:a)", recordings: [said] };
+  yield* expectEqual(yield* backend.writeOut(contents, "Everything", true), {
+    name: "Zoë",
+    markdown: "<!-- Audio: Zoë.wav -->\n\nHi.\n",
+    sounds: [{ id: "a", name: "Zoë" }],
+  });
   yield* expectEqual(yield* Effect.flip(backend.prompt("Formal", " ")), {
     _tag: "NothingToRewrite",
   });
@@ -56,6 +64,14 @@ const keepsRecordings: Check = Effect.gen(function* () {
   yield* recordings.remove("contract");
   yield* recordings.remove("contract");
   yield* expectEqual(yield* Effect.flip(recordings.load("contract")), { _tag: "RecordingMissing" });
+});
+
+// Only what fails, because a success would leave a file in someone's downloads.
+const exports: Check = Effect.gen(function* () {
+  const sounds = [{ id: "contract-missing", name: "Zoë" }];
+  const document = { name: "Contract", markdown: "", sounds };
+  const problem = yield* Effect.flip(Exporter.use((exporter) => exporter.save(document)));
+  yield* expectEqual(problem, { _tag: "SoundMissing", name: "Zoë" });
 });
 
 // Computers that run tests may have no microphone.
@@ -128,6 +144,7 @@ export const contract = {
   "reports unreachable servers": reportsUnreachableServers,
   "sends notifications": notifies,
   "keeps recordings": keepsRecordings,
+  "exports, or explains why not": exports,
   "records, or explains why not": records,
   "transcribes, or explains why not": transcribes,
 } satisfies Record<string, Check>;

@@ -1,18 +1,21 @@
 <!-- The words of a recording. A click on one plays from there, or decides what was meant. -->
 <script lang="ts">
-  import type { Passage, Word } from "../platform/backend.ts";
+  import type { Passage } from "../platform/backend.ts";
   import Dispute from "./Dispute.svelte";
   import { textOf } from "./text.ts";
+  import Words from "./Words.svelte";
 
   interface Props {
     readonly passages: readonly Passage[];
     /** What is playing, in milliseconds. */
     readonly now: number | undefined;
+    /** Whether there is still sound. */
+    readonly canPlay: boolean;
     readonly onplay: (milliseconds: number) => void;
     readonly ondecide: (index: number, choice: "Text" | "Alternative") => void;
   }
 
-  const { passages, now, onplay, ondecide }: Props = $props();
+  const { passages, now, canPlay, onplay, ondecide }: Props = $props();
 
   /** The disputed passage that is being decided. */
   let deciding = $state<number>();
@@ -20,8 +23,6 @@
     const passage = deciding === undefined ? undefined : passages[deciding];
     return passage?._tag === "Disputed" ? passage : undefined;
   });
-
-  const isNow = (word: Word) => now !== undefined && word.startMs <= now && now < word.endMs;
 
   function settle(choice: "Text" | "Alternative") {
     if (deciding !== undefined) {
@@ -38,7 +39,7 @@
   }
 </script>
 
-<p class="mt-3 max-h-64 overflow-y-auto border-t pt-3 text-sm leading-relaxed">
+<p class="mt-2 max-h-64 overflow-y-auto border-t pt-2 leading-relaxed" aria-label="Every word">
   {#each passages as passage, index (index)}
     {#if passage._tag === "Disputed"}
       <button
@@ -51,19 +52,10 @@
         {textOf(passage.words) || "[…]"}
       </button>{" "}
     {:else}
-      {#each passage.words as word, position (position)}
-        <button
-          type="button"
-          tabindex="-1"
-          onclick={() => onplay(word.startMs)}
-          class={["hover:bg-accent rounded-sm", isNow(word) && "bg-primary/40"]}
-        >
-          {word.text}
-        </button>{" "}
-      {/each}
+      <Words words={passage.words} {now} {canPlay} {onplay} />
     {/if}
   {/each}
 </p>
 {#if question !== undefined}
-  <Dispute passage={question} onsettle={settle} onlisten={listen} />
+  <Dispute passage={question} onsettle={settle} onlisten={canPlay ? listen : undefined} />
 {/if}

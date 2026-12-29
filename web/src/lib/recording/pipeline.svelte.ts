@@ -2,17 +2,19 @@ import { Effect, Match } from "effect";
 import { SvelteMap } from "svelte/reactivity";
 
 import type { Library } from "../notes/library.svelte.ts";
-import { type NoteRecording, transcriptOf } from "../notes/note.ts";
-import { Backend, type Transcript } from "../platform/backend.ts";
+import { markerOf } from "../notes/marker.ts";
+import { contentsOf, type NoteRecording, transcriptOf } from "../notes/note.ts";
+import { Backend } from "../platform/backend.ts";
 import { type TranscribeError, Transcriber } from "../platform/transcriber.ts";
 import { explainProblem, rewrite } from "../rewriting/rewrite.ts";
 import type { AppRuntime } from "../runtime.ts";
 import type { AfterRecording, Settings } from "../settings/settings.svelte.ts";
 
 /** What is happening to a recording. Recordings that are done have none. */
-type Progress =
+export type Progress =
   | { readonly _tag: "Waiting" | "Checking" | "Rewriting" }
-  | { readonly _tag: "Failed"; readonly message: string };
+  /** `style` is what should have happened to its text, for trying again. */
+  | { readonly _tag: "Failed"; readonly message: string; readonly style: AfterRecording };
 
 const explain = Match.typeTags<TranscribeError>()({
   ModelMissing: () => "The speech model is not installed.",
@@ -21,7 +23,7 @@ const explain = Match.typeTags<TranscribeError>()({
   ModelFailed: ({ message }) => `The speech model failed: ${message}`,
 });
 
-/** Listens to each recording a second time, and then changes its text as the settings say. */
+/** Listens to each recording a second time, and then shortens its text as the settings say. */
 export class Pipeline {
   /** By the id of the recording. */
   readonly progress = new SvelteMap<string, Progress>();
@@ -42,13 +44,17 @@ export class Pipeline {
   resume() {
     for (const note of this.#library.notes) {
       for (const recording of note.recordings) {
-        if (recording.transcription._tag !== "Checked") {
+        if (isUnchecked(recording)) {
           this.add(note.id, recording.id, "Unchanged");
         }
       }
     }
   }
 
+  /**
+   * Checks a recording, unless that happened already, and then fills its summary with its text in
+   * another style.
+   */
   add(noteId: string, recordingId: string, then = this.#settings.choices.afterRecording) {
     if (this.#settings.installed("Checking") === null && then === "Unchanged") {
       return;
@@ -69,7 +75,7 @@ export class Pipeline {
     if (problem === undefined) {
       this.progress.delete(recordingId);
     } else {
-      this.progress.set(recordingId, { _tag: "Failed", message: problem });
+      this.progress.set(recordingId, { _tag: "Failed", message: problem, style: then });
     }
   }
 
@@ -81,7 +87,7 @@ export class Pipeline {
   async #check(noteId: string, recordingId: string): Promise<string | undefined> {
     const model = this.#settings.installed("Checking");
     const recording = this.#find(noteId, recordingId);
-    if (model === null || recording === undefined) {
+    if (model === null || recording === undefined || !isUnchecked(recording)) {
       return undefined;
     }
     this.progress.set(recordingId, { _tag: "Checking" });
@@ -92,16 +98,14 @@ export class Pipeline {
         // Without a draft there is nothing to compare with.
         const reference = draft.words.length === 0 ? checked : draft;
         const { passages } = yield* Backend.use((it) => it.compare(checked, reference));
-        return { checked, passages };
+        return passages;
       }).pipe(Effect.catch((error) => Effect.succeed(explain(error)))),
     );
     if (typeof result === "string") {
       return result;
     }
-    await this.#library.transcribe(noteId, recordingId, result.checked, (missed) => ({
-      _tag: "Checked",
-      passages: result.passages,
-      missed,
+    this.#library.updateRecording(noteId, recordingId, () => ({
+      transcription: { _tag: "Checked", passages: result },
     }));
     return undefined;
   }
@@ -113,32 +117,33 @@ export class Pipeline {
     style: AfterRecording,
   ): Promise<string | undefined> {
     const recording = this.#find(noteId, recordingId);
-    if (style === "Unchanged" || recording === undefined) {
+    if (
+      style === "Unchanged" ||
+      recording === undefined ||
+      transcriptOf(recording.transcription).words.length === 0
+    ) {
       return undefined;
     }
     this.progress.set(recordingId, { _tag: "Rewriting" });
     const { assistant } = this.#settings.choices;
-    const transcript = transcriptOf(recording.transcription);
+    const contents = contentsOf({ body: markerOf(recordingId), recordings: [recording] });
     const result = await this.#runtime.runPromise(
       Effect.gen(function* () {
         const backend = yield* Backend;
-        const { body: spoken } = yield* backend.correct("", nothing, transcript);
+        const { markdown: spoken } = yield* backend.writeOut(contents, "Everything", false);
         const text = yield* style === "Tidied"
           ? backend.tidy(spoken)
           : rewrite(spoken, style, assistant);
-        return { spoken, text };
+        return { summary: text.trim() === spoken.trim() ? null : text };
       }).pipe(Effect.catch((error) => Effect.succeed(explainProblem(error)))),
     );
     if (typeof result === "string") {
       return result;
     }
-    const [before, after, ...others] = this.#library.get(noteId)?.body.split(result.spoken) ?? [];
-    // Leaves text alone that was edited since, or that is there twice.
-    if (before !== undefined && after !== undefined && others.length === 0) {
-      this.#library.write(noteId, `${before}${result.text}${after}`);
-    }
+    this.#library.updateRecording(noteId, recordingId, () => result);
     return undefined;
   }
 }
 
-const nothing: Transcript = { words: [] };
+const isUnchecked = ({ transcription, hasSound }: NoteRecording) =>
+  transcription._tag !== "Checked" && hasSound;

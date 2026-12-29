@@ -2,15 +2,17 @@
 
 Say it, find it later. Press one button and speak: the words appear while you say them, a second speech model checks them once you stop, and everything you said can be searched. All of it happens on your computer.
 
-- **Two opinions.** A fast model writes along. A more careful one of another family listens to the whole recording, corrects the note, and marks the words on which the two disagree. Listen to them, and pick what you meant.
-- **Notes as you know them.** Folders, pinned notes, a list by date, headings, bold, italics and checklists.
+- **Two opinions.** A fast model writes along. A more careful one of another family listens to the whole recording, corrects the text, and marks the words on which the two disagree. Listen to them, and pick what you meant.
+- **Notes as you know them.** Folders, pinned notes, a list by date, headings that fold, bold, italics and checklists.
+- **Recordings where you made them.** Each one is a card in the text, with a name, and a summary or what was said.
 - **The original stays.** Every recording keeps its sound and its words. Click a word to hear it.
-- **Rewriting, if you want it.** Tidy up without any model, or let a language model on your computer make a note more formal, more casual, structured, or a list of tasks. This needs [Ollama](https://ollama.com) or another server that speaks OpenAI's protocol, set up in the settings.
+- **Yours to take along.** Export a note as Markdown, with summaries or every word, and with the sound files if you want them.
+- **Rewriting, if you want it.** Tidy up without any model, or let a language model on your computer summarise a note, or make it more formal, more casual, structured, or a list of tasks. This needs [Ollama](https://ollama.com) or another server that speaks OpenAI's protocol, set up in the settings.
 
 The first start offers to download the speech models, 1.3 GB. The web app records, plays, edits and searches, but cannot transcribe: browsers cannot run these models.
 
 ```text
-crates/core      application logic: comparing, correcting, searching, tidying
+crates/core      application logic: comparing, searching, tidying, exporting
 crates/cli       command-line interface to the core
 crates/storage   key-value storage, as a JSON file or SQLite
 crates/voice     microphone, recordings and speech models

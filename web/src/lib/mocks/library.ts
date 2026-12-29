@@ -6,8 +6,17 @@ import { CHECKED } from "./voice.ts";
 
 const HOUR = 3600;
 
-const recording = (id: string, minutes: number): NoteRecording => ({
+const recording = (
+  id: string,
+  name: string,
+  minutes: number,
+  summary: string | null = null,
+): NoteRecording => ({
   id,
+  name,
+  addedAt: Math.floor(Date.now() / 1000) - minutes * HOUR,
+  summary,
+  hasSound: true,
   durationMs: minutes * 60_000,
   waveform: Array.from({ length: 160 }, (_, bar) =>
     Math.round(50 + 30 * Math.sin(bar / 5) * Math.sin(bar * 1.3)),
@@ -15,7 +24,6 @@ const recording = (id: string, minutes: number): NoteRecording => ({
   transcription: {
     _tag: "Checked",
     passages: [{ _tag: "Agreed", words: CHECKED.words }],
-    missed: 0,
   },
 });
 
@@ -29,6 +37,8 @@ const note = (
   const complete: Note = {
     id,
     body,
+    recordingsAre: "InText",
+    folded: [],
     folder: null,
     isPinned: false,
     createdAt: then,
@@ -43,18 +53,34 @@ const NOTES = [
   note(
     "house",
     0,
-    "# Renovation\n\n## To do\n\n- [x] Measure the kitchen\n- [ ] Call the plumber about the boiler\n- [ ] Choose tiles\n\n## What Ada said\n\nThe wall between the kitchen and the hall is **not** load-bearing, so it can go. She will send an offer *by Friday*.",
-    { isPinned: true, folder: "Home", recordings: [recording("a", 2)] },
+    "# Renovation\n\n## To do\n\n- [x] Measure the kitchen\n- [ ] Call the plumber about the boiler\n- [ ] Choose tiles\n\n## What Ada said\n\n![](recording:a)\n\nThe wall between the kitchen and the hall is **not** load-bearing, so it can go. She will send an offer *by Friday*.",
+    {
+      isPinned: true,
+      folder: "Home",
+      recordings: [
+        recording("a", "Call with Ada", 2, "Ada wants to know where the **boiler** goes."),
+      ],
+    },
   ),
-  note("talk", 3, "Idea for the talk: start with the mistake, and only then explain the rule.", {
-    folder: "Work",
-    recordings: [recording("b", 1)],
-  }),
+  note(
+    "talk",
+    3,
+    "Idea for the talk: start with the mistake, and only then explain the rule.\n\n![](recording:b)",
+    {
+      folder: "Work",
+      recordings: [recording("b", "", 1)],
+    },
+  ),
   note("shopping", 26, "- [ ] Oat milk\n- [ ] Lemons\n- [ ] Batteries", { folder: "Home" }),
-  note("interview", 80, "# Interview with Zoë\n\nShe would rather have fewer features that work.", {
-    folder: "Work",
-    recordings: [recording("c", 31), recording("d", 12)],
-  }),
+  note(
+    "interview",
+    80,
+    "# Interview with Zoë\n\nShe would rather have fewer features that work.\n\n![](recording:c)\n\n![](recording:d)",
+    {
+      folder: "Work",
+      recordings: [recording("c", "First half", 31), recording("d", "Second half", 12)],
+    },
+  ),
   note("book", 700, "Read the chapter about attention again."),
 ];
 

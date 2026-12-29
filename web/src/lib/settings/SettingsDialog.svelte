@@ -119,7 +119,7 @@
       {/each}
 
       <label class="grid gap-1.5">
-        <span class="font-medium">Text of new recordings</span>
+        <span class="font-medium">What new recordings show</span>
         <select
           class="field"
           value={settings.choices.afterRecording}
@@ -128,13 +128,13 @@
             void settings.change({ afterRecording: chosen?.name ?? "Unchanged" });
           }}
         >
-          <option value="Unchanged">Leave as it was said</option>
+          <option value="Unchanged">What was said</option>
           {#each STYLES as { name, label, description } (name)}
             <option value={name}>{label}: {description}</option>
           {/each}
         </select>
         <span class="text-muted-foreground text-xs">
-          What was said stays available with each recording.
+          Everything that was said stays one click away.
         </span>
       </label>
     {/if}

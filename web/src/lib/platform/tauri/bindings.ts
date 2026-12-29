@@ -8,7 +8,8 @@ import * as __TAURI_EVENT from "@tauri-apps/api/event";
 export const commands = {
 	browse: (request: Browse_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<Listing>("browse", { request }, options),
 	compare: (checked: Transcript, draft: Transcript, options?: InvokeOptions) => __TAURI_INVOKE<Comparison>("compare", { checked, draft }, options),
-	correct: (body: string, before: Transcript, after: Transcript, options?: InvokeOptions) => __TAURI_INVOKE<Correction>("correct", { body, before, after }, options),
+	place: (contents: Contents_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("place", { contents }, options),
+	writeOut: (contents: Contents_Deserialize, detail: Detail, withSound: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Document>("write_out", { contents, detail, withSound }, options),
 	tidy: (markdown: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("tidy", { markdown }, options),
 	prompt: (style: Style, markdown: string, options?: InvokeOptions) => typedError<Prompt, RewriteError>(__TAURI_INVOKE("prompt", { style, markdown }, options)),
 	readAnswer: (answer: string, options?: InvokeOptions) => typedError<string, RewriteError>(__TAURI_INVOKE("read_answer", { answer }, options)),
@@ -17,6 +18,7 @@ export const commands = {
 	recordingSave: (request: InvokeArgs, options?: InvokeOptions) => typedError<Recording, RecordingError>(__TAURI_INVOKE("recording_save", Array.isArray(request) ? new Uint8Array(request) : request, options)),
 	recordingLoad: (id: RecordingId, options?: InvokeOptions) => typedError<unknown, RecordingError>(__TAURI_INVOKE("recording_load", { id }, options)),
 	recordingRemove: (id: RecordingId, options?: InvokeOptions) => typedError<null, RecordingError>(__TAURI_INVOKE("recording_remove", { id }, options)),
+	export: (document: Document, options?: InvokeOptions) => typedError<string, ExportError>(__TAURI_INVOKE("export", { document }, options)),
 	transcribe: (id: RecordingId, model: Model, options?: InvokeOptions) => typedError<Transcript, TranscribeError>(__TAURI_INVOKE("transcribe", { id, model }, options)),
 	models: (options?: InvokeOptions) => __TAURI_INVOKE<ModelInfo[]>("models", undefined, options),
 	modelDownload: (model: Model, onProgress: Channel<number>, options?: InvokeOptions) => typedError<null, DownloadError>(__TAURI_INVOKE("model_download", { model, onProgress }, options)),
@@ -102,12 +104,40 @@ export type Comparison = {
 	passages: Passage[],
 };
 
-/**  A note after its text was corrected. */
-export type Correction = {
-	/**  The note, in Markdown. */
+/**  A note. */
+export type Contents = Contents_Serialize | Contents_Deserialize;
+
+/**  A note. */
+export type Contents_Deserialize = {
+	/**  Its text, in Markdown. */
 	body: string,
-	/**  How many corrections were left out, because the person had changed that part of the note. */
-	missed: number,
+	/**  Its recordings, in any order. Those without a line in the body are not part of the text. */
+	recordings: Recorded_Deserialize[],
+};
+
+/**  A note. */
+export type Contents_Serialize = {
+	/**  Its text, in Markdown. */
+	body: string,
+	/**  Its recordings, in any order. Those without a line in the body are not part of the text. */
+	recordings: Recorded_Serialize[],
+};
+
+/**  What to write in place of a recording. */
+export type Detail = 
+/**  Its summary, or everything that was said if it has none. */
+"Summaries" | 
+/**  Everything that was said. */
+"Everything";
+
+/**  A note that can be read without this app. */
+export type Document = {
+	/**  What to call the file, before `.md`. */
+	name: FileName,
+	/**  The whole note. */
+	markdown: string,
+	/**  The sound files that comments in the text name. */
+	sounds: SoundFile[],
 };
 
 /**  Why a model could not be downloaded or removed. */
@@ -132,6 +162,23 @@ export type Entry = {
 	/**  What follows the title, or where the search found something. */
 	preview: Fragment[],
 };
+
+/**  Why a note could not be written to a file. */
+export type ExportError = 
+/**  The sound of a recording is gone. Nothing was written. */
+{ _tag: "SoundMissing"; 
+/**  What its file would have been called. */
+name: string } | 
+/**  The files could not be written. */
+{ _tag: "NotExported"; 
+/**  What the system said. */
+message: string };
+
+/**
+ *  The name of a file, without its extension. Has no characters that a system forbids or that could
+ *  lead to another folder, whatever it is made from.
+ */
+export type FileName = string;
 
 /**  A recording that has ended. */
 export type Finished = Finished_Serialize | Finished_Deserialize;
@@ -238,10 +285,10 @@ export type NoteSummary = NoteSummary_Serialize | NoteSummary_Deserialize;
 export type NoteSummary_Deserialize = {
 	/**  Identifies it. */
 	id: string,
-	/**  What it says, in Markdown. */
+	/**  What it says, in Markdown, with a line for each recording. */
 	body: string,
-	/**  Everything said in its recordings, even if it was edited out of the body. */
-	spoken: string,
+	/**  Its recordings, even if they are not in the body. */
+	recordings: Said_Deserialize[],
 	/**  The folder it is in, if any. */
 	folder?: string | null,
 	/**  Whether it stays at the top. */
@@ -254,10 +301,10 @@ export type NoteSummary_Deserialize = {
 export type NoteSummary_Serialize = {
 	/**  Identifies it. */
 	id: string,
-	/**  What it says, in Markdown. */
+	/**  What it says, in Markdown, with a line for each recording. */
 	body: string,
-	/**  Everything said in its recordings, even if it was edited out of the body. */
-	spoken: string,
+	/**  Its recordings, even if they are not in the body. */
+	recordings: Said_Serialize[],
 	/**  The folder it is in, if any. */
 	folder: string | null,
 	/**  Whether it stays at the top. */
@@ -309,6 +356,37 @@ export type Purpose =
 /**  For the whole recording, once it is complete. */
 "Checking";
 
+/**  A recording of a note. */
+export type Recorded = Recorded_Serialize | Recorded_Deserialize;
+
+/**  A recording of a note. */
+export type Recorded_Deserialize = {
+	/**  Identifies it. */
+	id: string,
+	/**  What the person called it. Empty if they did not. */
+	name: string,
+	/**  A shorter version of what was said, in Markdown. */
+	summary?: string | null,
+	/**  Everything that was said. */
+	transcript: Transcript,
+	/**  Whether its sound still exists. */
+	hasSound: boolean,
+};
+
+/**  A recording of a note. */
+export type Recorded_Serialize = {
+	/**  Identifies it. */
+	id: string,
+	/**  What the person called it. Empty if they did not. */
+	name: string,
+	/**  A shorter version of what was said, in Markdown. */
+	summary: string | null,
+	/**  Everything that was said. */
+	transcript: Transcript,
+	/**  Whether its sound still exists. */
+	hasSound: boolean,
+};
+
 /**  What to show of a recording. */
 export type Recording = {
 	/**  How long it is. */
@@ -336,6 +414,33 @@ export type RewriteError =
 /**  The model answered without any text. */
 { _tag: "NoAnswer" };
 
+/**  What the list needs to know about a recording. */
+export type Said = Said_Serialize | Said_Deserialize;
+
+/**  What the list needs to know about a recording. */
+export type Said_Deserialize = {
+	/**  Identifies it. */
+	id: string,
+	/**  What the person called it. Empty if they did not. */
+	name: string,
+	/**  A shorter version of what was said, in Markdown. */
+	summary?: string | null,
+	/**  Everything that was said. */
+	spoken: string,
+};
+
+/**  What the list needs to know about a recording. */
+export type Said_Serialize = {
+	/**  Identifies it. */
+	id: string,
+	/**  What the person called it. Empty if they did not. */
+	name: string,
+	/**  A shorter version of what was said, in Markdown. */
+	summary: string | null,
+	/**  Everything that was said. */
+	spoken: string,
+};
+
 /**  Notes of the same period, with the newest first. */
 export type Section = {
 	/**  What they have in common. */
@@ -344,11 +449,21 @@ export type Section = {
 	entries: Entry[],
 };
 
+/**  The sound of a recording that belongs next to a document. */
+export type SoundFile = {
+	/**  Identifies the recording. */
+	id: string,
+	/**  What to call the file, before `.wav`. No two of a document are the same. */
+	name: FileName,
+};
+
 /**  A [`StoreError`] in a form the frontend can receive. */
 export type StorageError = { _tag: "StorageError"; message: string };
 
 /**  How a note should read. */
 export type Style = 
+/**  Only what matters most, in a few sentences. */
+"Summarized" | 
 /**  As before, but well written. */
 "Polished" | 
 /**  As in a letter to someone you do not know. */

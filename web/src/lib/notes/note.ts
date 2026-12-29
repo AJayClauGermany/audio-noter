@@ -1,6 +1,7 @@
-import { Schema } from "effect";
+import { Effect, Schema } from "effect";
 
-import type { NoteSummary, Transcript } from "../platform/backend.ts";
+import type { Contents, NoteSummary, Transcript } from "../platform/backend.ts";
+import { isInText } from "./marker.ts";
 
 const Word = Schema.Struct({ text: Schema.String, startMs: Schema.Int, endMs: Schema.Int });
 
@@ -15,14 +16,23 @@ const TranscriptionSchema = Schema.Union([
   Schema.TaggedStruct("None", {}),
   /** The live model wrote it down. */
   Schema.TaggedStruct("Draft", { words: Schema.Array(Word) }),
-  /** A second model heard the whole recording, and `missed` corrections did not fit the note. */
-  Schema.TaggedStruct("Checked", { passages: Schema.Array(Passage), missed: Schema.Int }),
+  /** A second model heard the whole recording. */
+  Schema.TaggedStruct("Checked", { passages: Schema.Array(Passage) }),
 ]);
 type Transcription = typeof TranscriptionSchema.Type;
 
+// Notes from before a field existed get its default.
 const NoteRecordingSchema = Schema.Struct({
   /** Its sound is in `Recordings`, under this id. */
   id: Schema.String,
+  /** What the person called it. Empty if they did not. */
+  name: Schema.String.pipe(Schema.withDecodingDefaultKey(Effect.succeed(""))),
+  /** In seconds since 1970, if known. */
+  addedAt: Schema.NullOr(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** Shown instead of everything that was said, in Markdown. */
+  summary: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
+  /** Someone can delete the sound and keep the words. */
+  hasSound: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
   durationMs: Schema.Int,
   waveform: Schema.Array(Schema.Int),
   transcription: TranscriptionSchema,
@@ -31,8 +41,14 @@ export type NoteRecording = typeof NoteRecordingSchema.Type;
 
 export const NoteSchema = Schema.Struct({
   id: Schema.String,
-  /** What it says, in Markdown. */
+  /** What it says, in Markdown, with a line for each recording. See `marker.ts`. */
   body: Schema.String,
+  /** Where the recordings are. They were above the text before the body had lines for them. */
+  recordingsAre: Schema.Literals(["Above", "InText"]).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("Above" as const)),
+  ),
+  /** Which headings are folded: 0 is the first one in the body. */
+  folded: Schema.Array(Schema.Int).pipe(Schema.withDecodingDefaultKey(Effect.succeed([]))),
   folder: Schema.NullOr(Schema.String),
   isPinned: Schema.Boolean,
   /** In seconds since 1970, like `changedAt`. */
@@ -47,6 +63,8 @@ export const now = () => Math.floor(Date.now() / 1000);
 export const newNote = (folder: string | null): Note => ({
   id: crypto.randomUUID(),
   body: "",
+  recordingsAre: "InText",
+  folded: [],
   folder,
   isPinned: false,
   createdAt: now(),
@@ -100,13 +118,37 @@ export const settle = (
   return { ...transcription, passages };
 };
 
+/** Everything that the recording says, as far as it is known. */
+export const spokenIn = ({ transcription }: NoteRecording) =>
+  transcriptOf(transcription)
+    .words.map((word) => word.text)
+    .join(" ");
+
+/** Recordings whose card was taken out of the text. They are kept until someone deletes them. */
+export const outsideText = ({ body, recordings }: Note) =>
+  recordings.filter(({ id }) => !isInText(body, id));
+
+/** A note as `app-core` knows it. */
+export const contentsOf = ({ body, recordings }: Pick<Note, "body" | "recordings">): Contents => ({
+  body,
+  recordings: recordings.map(({ id, name, summary, transcription, hasSound }) => ({
+    id,
+    name,
+    summary,
+    transcript: transcriptOf(transcription),
+    hasSound,
+  })),
+});
+
 export const summarize = (note: Note): NoteSummary => ({
   id: note.id,
   body: note.body,
-  spoken: note.recordings
-    .flatMap((recording) => transcriptOf(recording.transcription).words)
-    .map((word) => word.text)
-    .join(" "),
+  recordings: note.recordings.map((recording) => ({
+    id: recording.id,
+    name: recording.name,
+    summary: recording.summary,
+    spoken: spokenIn(recording),
+  })),
   folder: note.folder,
   isPinned: note.isPinned,
   changedAt: note.changedAt,

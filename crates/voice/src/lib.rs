@@ -3,6 +3,7 @@
 //! [`Voice`] is everything together. What needs no computer to try it, such as comparing
 //! transcripts, is in `app-core`.
 
+mod export;
 mod microphone;
 mod models;
 mod recordings;
@@ -10,8 +11,9 @@ mod speech;
 
 use std::path::Path;
 
-use app_core::Transcript;
+use app_core::{Document, Transcript};
 
+pub use export::ExportError;
 pub use microphone::{Finished, Heard, MicrophoneError};
 pub use models::{DownloadError, Model, ModelInfo, Purpose};
 pub use recordings::{Recording, RecordingError, RecordingId};
@@ -97,6 +99,17 @@ impl Voice {
     /// Returns an error if it could not be removed.
     pub fn remove(&self, id: &RecordingId) -> Result<(), RecordingError> {
         self.recordings.remove(id)
+    }
+
+    /// Writes a note into this folder, with the sound that belongs to it. Never replaces anything.
+    /// Returns where it is.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if a sound file is missing, or if something could not be written.
+    pub fn export(&self, folder: &Path, document: &Document) -> Result<String, ExportError> {
+        let path = export::export(&self.recordings, folder, document)?;
+        Ok(path.display().to_string())
     }
 
     /// Transcribes a whole recording. Takes a while, so call it where it may block.
