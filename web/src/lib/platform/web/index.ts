@@ -5,6 +5,7 @@ import { KeyValueStore } from "effect/persistence";
 import type { PlatformLayer } from "../platform.ts";
 import { WebBackend } from "./backend.ts";
 import { WebNotifications } from "./notifications.ts";
+import { WebPlaces } from "./places.ts";
 import { ServiceWorker } from "./service-worker.ts";
 import { WebVoice } from "./voice.ts";
 
@@ -12,6 +13,7 @@ import { WebVoice } from "./voice.ts";
 export const WebPlatform: PlatformLayer = Layer.mergeAll(
   WebBackend,
   WebNotifications,
+  WebPlaces,
   WebVoice,
   FetchHttpClient.layer,
   KeyValueStore.layerStorage(() => localStorage),

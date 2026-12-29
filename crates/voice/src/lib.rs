@@ -9,13 +9,13 @@ mod models;
 mod recordings;
 mod speech;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use app_core::{Document, Transcript};
 
 pub use export::ExportError;
 pub use microphone::{Finished, Heard, MicrophoneError};
-pub use models::{DownloadError, Model, ModelInfo, Purpose};
+pub use models::{DownloadError, Family, Model, ModelInfo, Purpose};
 pub use recordings::{Recording, RecordingError, RecordingId};
 pub use speech::TranscribeError;
 
@@ -36,10 +36,22 @@ impl Voice {
     pub fn new(directory: &Path) -> Self {
         Self {
             microphone: Microphone::default(),
-            recordings: Recordings::new(directory.join("recordings")),
-            models: Shelf::new(directory.join("models")),
+            recordings: Recordings::new(Self::recordings_in(directory)),
+            models: Shelf::new(Self::models_in(directory)),
             engine: Engine::default(),
         }
+    }
+
+    /// Where recordings are, if this folder was given to [`Voice::new`].
+    #[must_use]
+    pub fn recordings_in(directory: &Path) -> PathBuf {
+        directory.join("recordings")
+    }
+
+    /// Where models are, if this folder was given to [`Voice::new`].
+    #[must_use]
+    pub fn models_in(directory: &Path) -> PathBuf {
+        directory.join("models")
     }
 
     /// Starts to record, and to transcribe if there is a model for it.
@@ -59,7 +71,7 @@ impl Voice {
         let live = live.filter(|model| self.models.has(*model)).map(|model| {
             let path = self.models.path(model);
             let engine = self.engine.clone();
-            move || engine.load(model, &path)
+            move || engine.load(model, Purpose::Live, &path)
         });
         let file = self.recordings.create(id)?;
         self.microphone.start(file, live, on_heard)
@@ -127,7 +139,7 @@ impl Voice {
         }
         let samples = self.recordings.samples(id)?;
         self.engine
-            .load(model, &self.models.path(model))?
+            .load(model, Purpose::Checking, &self.models.path(model))?
             .transcribe(&samples)
     }
 

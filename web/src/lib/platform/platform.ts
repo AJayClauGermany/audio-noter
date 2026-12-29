@@ -5,6 +5,7 @@ import type { KeyValueStore } from "effect/persistence";
 import type { Backend } from "./backend.ts";
 import type { Exporter } from "./exporter.ts";
 import type { Notifications } from "./notifications.ts";
+import type { Places } from "./places.ts";
 import type { Recorder } from "./recorder.ts";
 import type { Recordings } from "./recordings.ts";
 import type { Transcriber } from "./transcriber.ts";
@@ -20,6 +21,7 @@ export type Platform =
   | HttpClient.HttpClient
   | KeyValueStore.KeyValueStore
   | Notifications
+  | Places
   | Recorder
   | Recordings
   | Transcriber;

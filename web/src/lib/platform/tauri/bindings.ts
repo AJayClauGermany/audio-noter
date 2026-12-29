@@ -23,6 +23,9 @@ export const commands = {
 	models: (options?: InvokeOptions) => __TAURI_INVOKE<ModelInfo[]>("models", undefined, options),
 	modelDownload: (model: Model, onProgress: Channel<number>, options?: InvokeOptions) => typedError<null, DownloadError>(__TAURI_INVOKE("model_download", { model, onProgress }, options)),
 	modelRemove: (model: Model, options?: InvokeOptions) => typedError<null, DownloadError>(__TAURI_INVOKE("model_remove", { model }, options)),
+	places: (options?: InvokeOptions) => typedError<Place[], PlaceError>(__TAURI_INVOKE("places", undefined, options)),
+	/** Opens the folder in the system's file manager. */
+	placeOpen: (kept: Kept, options?: InvokeOptions) => typedError<null, PlaceError>(__TAURI_INVOKE("place_open", { kept }, options)),
 	storageGet: (key: string, options?: InvokeOptions) => typedError<string | null, StorageError>(__TAURI_INVOKE("storage_get", { key }, options)),
 	storageSet: (key: string, value: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_set", { key, value }, options)),
 	storageRemove: (key: string, options?: InvokeOptions) => typedError<null, StorageError>(__TAURI_INVOKE("storage_remove", { key }, options)),
@@ -174,6 +177,13 @@ name: string } |
 /**  What the system said. */
 message: string };
 
+/**  Who made a model. Models of one family tend to make the same mistakes. */
+export type Family = 
+/**  Parakeet and Nemotron. */
+"Nvidia" | 
+/**  Cohere Transcribe. */
+"Cohere";
+
 /**
  *  The name of a file, without its extension. Has no characters that a system forbids or that could
  *  lead to another folder, whatever it is made from.
@@ -228,6 +238,15 @@ message: string } |
 /**  What went wrong. */
 message: string };
 
+/**  What the app keeps. */
+export type Kept = 
+/**  Notes, folders and settings, in one file. */
+"Notes" | 
+/**  The sound of recordings. */
+"Recordings" | 
+/**  Speech models. */
+"Models";
+
 /**  The notes to show. */
 export type Listing = {
 	/**  In the order of [`Period`]. */
@@ -270,8 +289,10 @@ export type ModelInfo = {
 	name: string,
 	/**  What it is good at. */
 	description: string,
-	/**  What it is for. */
-	purpose: Purpose,
+	/**  Who made it. */
+	family: Family,
+	/**  What it can be used for. */
+	purposes: Purpose[],
 	/**  How much there is to download, in millions of bytes. */
 	megabytes: number,
 	/**  Whether it is on this computer. */
@@ -340,6 +361,15 @@ export type Period =
 "LastMonth" | 
 /**  Changed before that. */
 "Earlier";
+
+/**  Where something is. */
+export type Place = {
+	kept: Kept,
+	path: string,
+};
+
+/**  Why a folder could not be shown. */
+export type PlaceError = { _tag: "PlaceNotShown"; message: string };
 
 /**  What to send to a language model. */
 export type Prompt = {

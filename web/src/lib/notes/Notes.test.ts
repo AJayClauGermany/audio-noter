@@ -71,13 +71,13 @@ test("says when changes are not saved", async () => {
 
 test("offers the speech models once, and uses them", async () => {
   open("voice-new");
-  await press("Download");
+  await press(/^Download/u);
   await waitFor(() => {
-    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Download/u })).toBeNull();
   });
   await waitFor(
     () => {
-      expect(screen.queryByRole("region", { name: "Speech models" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Get speech models" })).toBeNull();
     },
     {
       timeout: 5000,

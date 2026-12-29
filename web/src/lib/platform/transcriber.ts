@@ -12,7 +12,10 @@ export interface ModelInfo {
   readonly model: Model;
   readonly name: string;
   readonly description: string;
-  readonly purpose: Purpose;
+  /** Who made it. Models of one family tend to make the same mistakes. */
+  readonly family: "Nvidia" | "Cohere";
+  /** What it can be used for. */
+  readonly purposes: readonly Purpose[];
   /** How much there is to download. */
   readonly megabytes: number;
   readonly isInstalled: boolean;

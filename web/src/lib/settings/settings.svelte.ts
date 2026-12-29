@@ -117,6 +117,23 @@ export class Settings {
     );
   }
 
+  /** Whether the person left the choice of speech models to the app. */
+  get isRecommended() {
+    const { Live, Checking } = this.choices;
+    return Live === DEFAULTS.Live && Checking === DEFAULTS.Checking;
+  }
+
+  async useRecommended() {
+    await this.change({ Live: DEFAULTS.Live, Checking: DEFAULTS.Checking });
+  }
+
+  async downloadMissing() {
+    for (const { model } of this.missing) {
+      // oxlint-disable-next-line no-await-in-loop -- the first is useful before the second is there
+      await this.download(model);
+    }
+  }
+
   async download(model: Model) {
     if (this.downloads[model]?._tag === "Running") {
       return;

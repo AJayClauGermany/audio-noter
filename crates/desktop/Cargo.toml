@@ -20,6 +20,7 @@ inspect = ["dep:tauri-plugin-mcp-bridge"]
 app-core = { workspace = true, features = ["specta"] }
 app-storage = { path = "../storage" }
 app-voice = { path = "../voice" }
+open = "5.4.5"
 serde.workspace = true
 specta.workspace = true
 specta-typescript = "=0.0.16"

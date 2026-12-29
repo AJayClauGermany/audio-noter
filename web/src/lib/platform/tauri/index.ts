@@ -6,6 +6,7 @@ import type { PlatformLayer } from "../platform.ts";
 import { TauriBackend } from "./backend.ts";
 import { TauriExporter } from "./exporter.ts";
 import { TauriNotifications } from "./notifications.ts";
+import { TauriPlaces } from "./places.ts";
 import { TauriStorage } from "./storage.ts";
 import { TauriVoice } from "./voice.ts";
 
@@ -20,6 +21,7 @@ export const TauriPlatform: PlatformLayer = Layer.mergeAll(
   TauriExporter,
   TauriNotifications,
   TauriHttp,
+  TauriPlaces,
   TauriStorage,
   TauriVoice,
 );

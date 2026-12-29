@@ -7,6 +7,7 @@ compile_error!(
 
 mod commands;
 mod menu;
+mod places;
 mod storage;
 mod voice;
 
@@ -43,6 +44,8 @@ fn ipc() -> Builder<tauri::Wry> {
             voice::models,
             voice::model_download,
             voice::model_remove,
+            places::places,
+            places::place_open,
             storage::storage_get,
             storage::storage_set,
             storage::storage_remove,
