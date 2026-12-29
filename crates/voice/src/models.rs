@@ -24,8 +24,17 @@ pub enum Model {
     Cohere,
 }
 
-/// When a model is used.
+/// Who made a model. Models of one family tend to make the same mistakes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, specta::Type)]
+pub enum Family {
+    /// Parakeet and Nemotron.
+    Nvidia,
+    /// Cohere Transcribe.
+    Cohere,
+}
+
+/// When a model is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, specta::Type)]
 pub enum Purpose {
     /// While someone speaks.
     Live,
@@ -43,8 +52,10 @@ pub struct ModelInfo {
     pub name: String,
     /// What it is good at.
     pub description: String,
-    /// What it is for.
-    pub purpose: Purpose,
+    /// Who made it.
+    pub family: Family,
+    /// What it can be used for.
+    pub purposes: Vec<Purpose>,
     /// How much there is to download, in millions of bytes.
     pub megabytes: u32,
     /// Whether it is on this computer.
@@ -98,7 +109,8 @@ impl From<reqwest::Error> for DownloadError {
 struct Source {
     name: &'static str,
     description: &'static str,
-    purpose: Purpose,
+    family: Family,
+    purposes: &'static [Purpose],
     repository: &'static str,
     revision: &'static str,
     file: &'static str,
@@ -119,7 +131,8 @@ impl Model {
             Self::ParakeetUnified => Source {
                 name: "Parakeet Unified",
                 description: "English. The most accurate while you speak.",
-                purpose: Purpose::Live,
+                family: Family::Nvidia,
+                purposes: &[Purpose::Live, Purpose::Checking],
                 repository: "parakeet-unified-en-0.6b-gguf",
                 revision: "7e948f21b7bdbac698d3318db9d350f1096f3b6c",
                 file: "parakeet-unified-en-0.6b-Q8_0.gguf",
@@ -129,7 +142,8 @@ impl Model {
             Self::NemotronStreaming => Source {
                 name: "Nemotron Streaming 3.5",
                 description: "32 languages and regions.",
-                purpose: Purpose::Live,
+                family: Family::Nvidia,
+                purposes: &[Purpose::Live, Purpose::Checking],
                 repository: "nemotron-3.5-asr-streaming-0.6b-gguf",
                 revision: "6d44e540bc31b0de1dbe174a3cea87f53a7f22fb",
                 file: "nemotron-3.5-asr-streaming-0.6b-Q8_0.gguf",
@@ -139,7 +153,8 @@ impl Model {
             Self::CohereNano => Source {
                 name: "Cohere Transcribe 2 Nano",
                 description: "14 languages. Fast on any computer.",
-                purpose: Purpose::Checking,
+                family: Family::Cohere,
+                purposes: &[Purpose::Checking],
                 repository: "cohere-transcribe-2.0-nano-gguf",
                 revision: "e964315c3683c5c767418452ccce0819f455ac11",
                 file: "cohere-transcribe-2.0-nano-Q8_0.gguf",
@@ -149,7 +164,8 @@ impl Model {
             Self::Cohere => Source {
                 name: "Cohere Transcribe 2",
                 description: "14 languages. The most accurate, but slow without a graphics card.",
-                purpose: Purpose::Checking,
+                family: Family::Cohere,
+                purposes: &[Purpose::Checking],
                 repository: "cohere-transcribe-2.0-gguf",
                 revision: "c5ee570b152bafdede71a08da15a10526d889209",
                 file: "cohere-transcribe-2.0-Q8_0.gguf",
@@ -189,7 +205,8 @@ impl Shelf {
                     model,
                     name: source.name.to_owned(),
                     description: source.description.to_owned(),
-                    purpose: source.purpose,
+                    family: source.family,
+                    purposes: source.purposes.to_vec(),
                     megabytes: u32::try_from(source.bytes / 1_000_000).unwrap_or(u32::MAX),
                     is_installed: self.has(model),
                 }

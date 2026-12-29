@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::markdown::Line;
+use crate::markdown::{Line, escape, recording_id};
 
 const MINUTE: i64 = 60;
 const DAY: i64 = 24 * 60 * MINUTE;
@@ -13,6 +13,21 @@ const PREVIEW_LENGTH: usize = 120;
 /// How much a preview shows before the first match, in characters.
 const PREVIEW_LEAD: usize = 12;
 
+/// What the list needs to know about a recording.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "specta", derive(specta::Type))]
+#[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
+pub struct Said {
+    /// Identifies it.
+    pub id: String,
+    /// What the person called it. Empty if they did not.
+    pub name: String,
+    /// A shorter version of what was said, in Markdown.
+    pub summary: Option<String>,
+    /// Everything that was said.
+    pub spoken: String,
+}
+
 /// What the list needs to know about a note.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "specta", derive(specta::Type))]
@@ -21,10 +36,10 @@ const PREVIEW_LEAD: usize = 12;
 pub struct NoteSummary {
     /// Identifies it.
     pub id: String,
-    /// What it says, in Markdown.
+    /// What it says, in Markdown, with a line for each recording.
     pub body: String,
-    /// Everything said in its recordings, even if it was edited out of the body.
-    pub spoken: String,
+    /// Its recordings, even if they are not in the body.
+    pub recordings: Vec<Said>,
     /// The folder it is in, if any.
     pub folder: Option<String>,
     /// Whether it stays at the top.
@@ -172,16 +187,46 @@ fn period(note: &NoteSummary, now: u32, utc_offset_minutes: i32) -> Period {
     }
 }
 
+/// Every line that someone reads in a note, with the name and the text of a recording where its
+/// card is. `recording` finds both, the text in Markdown.
+pub(crate) fn readable<'a>(
+    body: &'a str,
+    recording: impl Fn(&str) -> Option<(&'a str, String)>,
+) -> impl Iterator<Item = String> {
+    body.lines()
+        .flat_map(move |line| {
+            let Some(id) = recording_id(line) else {
+                return vec![Line::new(line).plain()];
+            };
+            recording(id).map_or_else(Vec::new, |(name, text)| {
+                let text = text.lines().map(|line| Line::new(line).plain());
+                std::iter::once(name.trim().to_owned())
+                    .chain(text)
+                    .collect()
+            })
+        })
+        .filter(|line| !line.is_empty())
+}
+
 /// The entry of a note that contains all terms.
 fn find(note: &NoteSummary, terms: &[Vec<char>]) -> Option<Entry> {
-    let mut lines = note
-        .body
-        .lines()
-        .map(|line| Line::new(line).plain())
-        .filter(|line| !line.is_empty());
+    let mut lines = readable(&note.body, |id| {
+        let said = note.recordings.iter().find(|said| said.id == id)?;
+        let text = said.summary.clone();
+        Some((
+            said.name.as_str(),
+            text.unwrap_or_else(|| escape(&said.spoken)),
+        ))
+    });
     let title = Text::new(&lines.next().unwrap_or_default());
     let rest = Text::new(&lines.collect::<Vec<_>>().join(" "));
-    let spoken = Text::new(&note.spoken);
+    let spoken: Vec<_> = note
+        .recordings
+        .iter()
+        .flat_map(|said| [&said.name, &said.spoken])
+        .map(String::as_str)
+        .collect();
+    let spoken = Text::new(&spoken.join(" "));
 
     let texts = [&title, &rest, &spoken];
     if !terms
@@ -190,7 +235,7 @@ fn find(note: &NoteSummary, terms: &[Vec<char>]) -> Option<Entry> {
     {
         return None;
     }
-    // Words that were edited out of the text are only in what was said.
+    // A summary leaves words out, and a recording may have been taken out of the text.
     let is_only_spoken = terms
         .iter()
         .any(|term| title.find(term).is_none() && rest.find(term).is_none());
@@ -290,7 +335,7 @@ mod tests {
         NoteSummary {
             id: id.to_owned(),
             body: body.to_owned(),
-            spoken: String::new(),
+            recordings: Vec::new(),
             folder: None,
             is_pinned: false,
             changed_at,
@@ -400,14 +445,39 @@ mod tests {
         assert_eq!(marked(&entry.preview), "We [call] her");
     }
 
+    fn said(id: &str, name: &str, summary: Option<&str>, spoken: &str) -> Said {
+        Said {
+            id: id.to_owned(),
+            name: name.to_owned(),
+            summary: summary.map(str::to_owned),
+            spoken: spoken.to_owned(),
+        }
+    }
+
     #[test]
-    fn finds_what_was_said_but_edited_out() {
-        let mut edited = note("a", "Short", NOW);
-        edited.spoken = format!("{}then the dentist called", "and so on ".repeat(20));
-        let sections = list(vec![edited], "dentist");
+    fn finds_what_was_said_but_is_not_shown() {
+        let spoken = format!("{}then the dentist called", "and so on ".repeat(20));
+        let mut summarized = note("a", "Short\n\n![](recording:r)", NOW);
+        summarized.recordings = vec![said("r", "", Some("A **call**"), &spoken)];
+        let sections = list(vec![summarized.clone()], "dentist");
         assert_eq!(
             marked(&sections[0].entries[0].preview),
             "…on then the [dentist] called"
         );
+        let sections = list(vec![summarized], "call");
+        assert_eq!(marked(&sections[0].entries[0].preview), "A [call]");
+    }
+
+    #[test]
+    fn a_note_with_only_a_recording_is_called_like_it() {
+        let titles = |name| {
+            let mut only = note("a", "![](recording:r)\n\n![](recording:gone)", NOW);
+            only.recordings = vec![said("r", name, None, "Call *Ada*")];
+            let sections = list(vec![only], "");
+            let entry = &sections[0].entries[0];
+            (marked(&entry.title), marked(&entry.preview))
+        };
+        assert_eq!(titles(" "), ("Call *Ada*".to_owned(), String::new()));
+        assert_eq!(titles("Plan"), ("Plan".to_owned(), "Call *Ada*".to_owned()));
     }
 }

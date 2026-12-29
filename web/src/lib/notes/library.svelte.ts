@@ -1,13 +1,22 @@
-import { Effect, Option } from "effect";
+import { Effect, Option, Schema } from "effect";
 import { KeyValueStore } from "effect/persistence";
 
-import type { Transcript } from "../platform/backend.ts";
 import { Backend } from "../platform/backend.ts";
 import { Recordings } from "../platform/recordings.ts";
 import type { AppRuntime } from "../runtime.ts";
-import { newNote, type Note, type NoteRecording, NoteSchema, now, transcriptOf } from "./note.ts";
+import {
+  idsIn,
+  isInText,
+  markerOf,
+  withoutRecording,
+  withRecording,
+  withTextBelow,
+} from "./marker.ts";
+import { contentsOf, newNote, type Note, type NoteRecording, NoteSchema, now } from "./note.ts";
 
 const PREFIX = "note:";
+
+const FOLDERS = "folders";
 
 /** How long to wait for more typing before a note is written to disk. */
 const SAVE_DELAY = "400 millis";
@@ -15,6 +24,25 @@ const SAVE_DELAY = "400 millis";
 const openStore = Effect.map(KeyValueStore.KeyValueStore, (store) =>
   KeyValueStore.toSchemaStore(KeyValueStore.prefix(store, PREFIX), NoteSchema),
 );
+
+const openFolders = Effect.map(KeyValueStore.KeyValueStore, (store) =>
+  KeyValueStore.toSchemaStore(store, Schema.Array(Schema.String)),
+);
+
+const loadFolders = Effect.flatMap(openFolders, (store) => store.get(FOLDERS)).pipe(
+  Effect.map(Option.getOrElse((): readonly string[] => [])),
+);
+
+/** Gives recordings their place in the text, and removes places of recordings that never ended. */
+const tidyUp = Effect.fn("tidyUp")(function* (note: Note) {
+  const isOld = note.recordingsAre === "Above" && note.recordings.length > 0;
+  const placed = isOld
+    ? yield* Backend.use((backend) => backend.place(contentsOf(note)))
+    : note.body;
+  const lost = idsIn(placed).filter((id) => note.recordings.every((it) => it.id !== id));
+  const body = lost.reduce((text, id) => withoutRecording(text, id), placed);
+  return { ...note, body, recordingsAre: "InText" } satisfies Note;
+});
 
 const loadNotes = Effect.gen(function* () {
   const all = yield* KeyValueStore.KeyValueStore;
@@ -28,6 +56,7 @@ const loadNotes = Effect.gen(function* () {
       // One note that cannot be read must not hide the others. It stays where it is.
       store.get(id).pipe(
         Effect.map(Option.getOrUndefined),
+        Effect.flatMap((note) => (note === undefined ? Effect.undefined : tidyUp(note))),
         Effect.catch((error) =>
           Effect.logError("A note could not be read", error).pipe(Effect.as(undefined)),
         ),
@@ -37,11 +66,27 @@ const loadNotes = Effect.gen(function* () {
   return notes.filter((note) => note !== undefined);
 });
 
+/** The place in a note where someone is writing. */
+interface Cursor {
+  readonly noteId: string;
+  readonly insert: (recordingId: string) => void;
+}
+
 /** All notes. Changes appear at once, and are saved shortly after. */
 export class Library {
   notes = $state.raw<readonly Note[]>([]);
   /** Whether saving works. If not, the person has to know. */
   isSaved = $state(true);
+  /** Set while a note is open. */
+  cursor: Cursor | undefined;
+  /** Every folder, from A to Z. */
+  readonly folders = $derived.by(() => {
+    const used = this.notes.flatMap(({ folder }) => folder ?? []);
+    return [...new Set([...this.#kept, ...used])].toSorted((a, b) => a.localeCompare(b));
+  });
+
+  /** Folders that stay even if they are empty. */
+  #kept = $state.raw<readonly string[]>([]);
 
   readonly #runtime: AppRuntime;
   /** Notes with changes that are not saved yet, and how to stop waiting. */
@@ -52,15 +97,23 @@ export class Library {
   }
 
   async load() {
-    const loaded = await this.#runtime.runPromise(
-      loadNotes.pipe(
-        Effect.catch((error) =>
-          Effect.logError("The notes could not be read", error).pipe(Effect.as([])),
+    const [loaded, kept] = await this.#runtime.runPromise(
+      Effect.all([
+        loadNotes.pipe(
+          Effect.catch((error) =>
+            Effect.logError("The notes could not be read", error).pipe(Effect.as([])),
+          ),
         ),
-      ),
+        loadFolders.pipe(
+          Effect.catch((error) =>
+            Effect.logError("The folders could not be read", error).pipe(Effect.as([])),
+          ),
+        ),
+      ]),
     );
-    // Someone may have started a note already.
+    // Someone may have started a note or a folder already.
     this.notes = [...this.notes, ...loaded];
+    this.#kept = [...this.#kept, ...kept];
   }
 
   get(id: string) {
@@ -96,41 +149,61 @@ export class Library {
     }));
   }
 
-  /**
-   * Replaces what a recording is known to say, both in its card and in the note, where it keeps what
-   * the person changed. `replacement` gets how many corrections did not fit the note.
-   */
-  async transcribe(
-    noteId: string,
-    recordingId: string,
-    after: Transcript,
-    replacement: (missed: number) => NoteRecording["transcription"],
-  ) {
+  /** Puts the card of a recording where someone is writing, or at the end of the note. */
+  insertRecording(noteId: string, recordingId: string) {
+    const note = this.get(noteId);
+    if (note === undefined || isInText(note.body, recordingId)) {
+      return;
+    }
+    if (this.cursor?.noteId === noteId) {
+      this.cursor.insert(recordingId);
+    } else {
+      this.write(noteId, withRecording(note.body, recordingId));
+    }
+  }
+
+  /** Takes the card of a recording out of the text, and nothing else. */
+  takeOut(noteId: string, recordingId: string) {
+    const note = this.get(noteId);
+    if (note !== undefined && isInText(note.body, recordingId)) {
+      this.write(noteId, withoutRecording(note.body, recordingId));
+    }
+  }
+
+  /** Writes everything that was said below the card, for someone who wants to edit it. */
+  async addAsText(noteId: string, recordingId: string) {
     const recording = this.get(noteId)?.recordings.find(({ id }) => id === recordingId);
     if (recording === undefined) {
       return;
     }
-    const before = transcriptOf(recording.transcription);
-    // Someone can type while Rust answers. Then the answer is about a note that is gone, so ask again.
-    for (;;) {
-      const body = this.get(noteId)?.body;
-      if (body === undefined) {
-        return;
-      }
-      // oxlint-disable-next-line no-await-in-loop -- every attempt depends on the one before
-      const correction = await this.#runtime.runPromise(
-        Backend.use((backend) => backend.correct(body, before, after)),
-      );
-      if (this.get(noteId)?.body === body) {
-        this.updateRecording(noteId, recordingId, () => ({
-          transcription: replacement(correction.missed),
-        }));
-        if (correction.body !== body) {
-          this.write(noteId, correction.body);
-        }
-        return;
-      }
+    const contents = contentsOf({ body: markerOf(recordingId), recordings: [recording] });
+    const { markdown } = await this.#runtime.runPromise(
+      Backend.use((backend) => backend.writeOut(contents, "Everything", false)),
+    );
+    const note = this.get(noteId);
+    if (note !== undefined) {
+      this.write(noteId, withTextBelow(note.body, recordingId, markdown.trim()));
     }
+  }
+
+  /** Makes a folder, or keeps one that exists. */
+  async addFolder(name: string) {
+    await this.#keepFolders([...new Set([...this.folders, name])]);
+  }
+
+  /** Deletes a folder. Its notes stay, without one. */
+  async removeFolder(name: string) {
+    for (const { id } of this.notes.filter(({ folder }) => folder === name)) {
+      this.update(id, () => ({ folder: null }));
+    }
+    await this.#keepFolders(this.folders.filter((folder) => folder !== name));
+  }
+
+  /** Moves a note. The folder it leaves stays, even if that was its last note. */
+  async move(id: string, folder: string | null) {
+    const kept = [...this.folders, ...(folder === null ? [] : [folder])];
+    this.update(id, () => ({ folder }));
+    await this.#keepFolders([...new Set(kept)]);
   }
 
   /** Deletes a note and its recordings for good. */
@@ -151,7 +224,14 @@ export class Library {
     );
   }
 
+  /** Deletes the sound of a recording, and keeps what was said. */
+  async removeSound(noteId: string, recordingId: string) {
+    this.updateRecording(noteId, recordingId, () => ({ hasSound: false }));
+    await this.#run(Recordings.use((recordings) => recordings.remove(recordingId)));
+  }
+
   async removeRecording(noteId: string, recordingId: string) {
+    this.takeOut(noteId, recordingId);
     this.update(noteId, ({ recordings }) => ({
       recordings: recordings.filter(({ id }) => id !== recordingId),
     }));
@@ -166,6 +246,11 @@ export class Library {
     }
     this.#unsaved.clear();
     await Promise.all(ids.map((id) => this.#save(id)));
+  }
+
+  async #keepFolders(folders: readonly string[]) {
+    this.#kept = folders;
+    await this.#run(Effect.flatMap(openFolders, (store) => store.set(FOLDERS, folders)));
   }
 
   #saveSoon(id: string) {

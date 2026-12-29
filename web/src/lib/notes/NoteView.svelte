@@ -6,9 +6,10 @@
   import { formatMoment } from "../ui/format.ts";
   import {
     ChevronLeft,
-    Copy,
+    CornerLeftUp,
     Ellipsis,
     FileMusic,
+    FileText,
     Folder,
     Mic,
     Pin,
@@ -17,16 +18,16 @@
   } from "../ui/icons.ts";
   import Menu from "../ui/Menu.svelte";
   import MenuItem from "../ui/MenuItem.svelte";
-  import type { Note } from "./note.ts";
+  import ExportDialog from "./ExportDialog.svelte";
+  import { type Note, outsideText } from "./note.ts";
   import NoteEditor from "./NoteEditor.svelte";
 
   interface Props {
     readonly note: Note;
-    readonly folders: readonly string[];
     readonly onclose: () => void;
   }
 
-  const { note, folders, onclose }: Props = $props();
+  const { note, onclose }: Props = $props();
 
   const { library, session } = getApp();
 
@@ -35,6 +36,9 @@
   let deleting = $state.raw<HTMLDialogElement>();
   let moving = $state.raw<HTMLDialogElement>();
   let newFolder = $state("");
+  let isExporting = $state(false);
+
+  const outside = $derived(outsideText(note));
 
   async function addFiles() {
     for (const file of files ?? []) {
@@ -44,11 +48,11 @@
     files = undefined;
   }
 
-  const move = (folder: string | null) => library.update(note.id, () => ({ folder }));
+  const move = (folder: string | null) => library.move(note.id, folder);
 
   function moveToNew() {
     if (newFolder.trim() !== "") {
-      move(newFolder.trim());
+      void move(newFolder.trim());
       newFolder = "";
     }
   }
@@ -75,7 +79,7 @@
     <Mic />
   </button>
   <Rewriter
-    markdown={note.body}
+    {note}
     onreplace={(body) => library.write(note.id, body)}
     onadd={(text) => library.write(note.id, `${note.body}\n\n${text}`)}
   />
@@ -86,9 +90,7 @@
     </MenuItem>
     <MenuItem onclick={() => moving?.showModal()}><Folder /> Move to a folder…</MenuItem>
     <MenuItem onclick={() => picker?.click()}><FileMusic /> Add a sound file…</MenuItem>
-    <MenuItem onclick={() => navigator.clipboard.writeText(note.body)}>
-      <Copy /> Copy as Markdown
-    </MenuItem>
+    <MenuItem onclick={() => (isExporting = true)}><FileText /> Export as Markdown…</MenuItem>
     <MenuItem isDestructive onclick={() => deleting?.showModal()}><Trash /> Delete…</MenuItem>
   </Menu>
   <input
@@ -106,18 +108,38 @@
 <div class="min-h-0 flex-1 overflow-y-auto">
   <article class="mx-auto max-w-2xl px-6 pb-6">
     <p class="text-muted-foreground mb-4 text-center text-xs">
-      {formatMoment(note.createdAt)}{note.folder === null ? "" : ` · ${note.folder}`}
+      {formatMoment(note.createdAt)} ·
+      <button
+        type="button"
+        class="hover:text-foreground underline-offset-2 hover:underline"
+        title="Move to a folder"
+        onclick={() => moving?.showModal()}
+      >
+        {note.folder ?? "Add to a folder"}
+      </button>
     </p>
-    {#if note.recordings.length > 0}
-      <ul class="mb-5 grid gap-2" aria-label="Recordings">
-        {#each note.recordings as recording (recording.id)}
-          <li><RecordingCard noteId={note.id} {recording} /></li>
+    <NoteEditor {note} />
+    {#if outside.length > 0}
+      <section aria-label="Recordings outside the text" class="mt-6 grid gap-2 border-t pt-4">
+        <h2 class="text-muted-foreground text-xs font-semibold">Recordings outside the text</h2>
+        {#each outside as recording (recording.id)}
+          <RecordingCard noteId={note.id} {recording} />
+          <button
+            type="button"
+            class="text-button justify-self-start bg-transparent"
+            onclick={() => library.insertRecording(note.id, recording.id)}
+          >
+            <CornerLeftUp /> Put back into the text
+          </button>
         {/each}
-      </ul>
+      </section>
     {/if}
-    <NoteEditor markdown={note.body} onchange={(body) => library.write(note.id, body)} />
   </article>
 </div>
+
+{#if isExporting}
+  <ExportDialog {note} onclose={() => (isExporting = false)} />
+{/if}
 
 <dialog bind:this={deleting} class="dialog" aria-label="Delete note">
   <form method="dialog" class="grid gap-4">
@@ -137,7 +159,7 @@
     <button type="button" class="folder-choice" onclick={() => (move(null), moving?.close())}>
       No folder
     </button>
-    {#each folders as folder (folder)}
+    {#each library.folders as folder (folder)}
       <button type="button" class="folder-choice" onclick={() => (move(folder), moving?.close())}>
         {folder}
       </button>

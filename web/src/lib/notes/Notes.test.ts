@@ -1,69 +1,22 @@
-import { render, screen, waitFor, within } from "@testing-library/svelte";
+import { screen, waitFor, within } from "@testing-library/svelte";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, expect, test } from "vite-plus/test";
 
-import { withScenarios } from "../mocks/index.ts";
-import { WebPlatform } from "../platform/web/index.ts";
-import Harness from "../testing/Harness.svelte";
-import Notes from "./Notes.svelte";
+import { keep, open, press, record, recordAll, text } from "../testing/app.ts";
 
-const open = (...mocks: string[]) =>
-  render(Harness, { component: Notes, platform: withScenarios(WebPlatform, mocks) });
-
-const press = async (name: RegExp | string) =>
-  userEvent.click(await screen.findByRole("button", { name }));
-
-/** What the open note says. */
-const text = () => screen.getByRole("textbox", { name: "Note" }).textContent;
-
-const record = async () => {
-  await press("Record");
-  await waitFor(() => {
-    expect(screen.getByRole("button", { name: "Stop" })).toHaveProperty("disabled", false);
-  });
+/** The note as it would be exported. */
+const exported = async () => {
+  await userEvent.click(await screen.findByLabelText("More"));
+  await press(/Export as Markdown/u);
+  const dialog = await screen.findByRole("dialog", { name: "Export" });
+  return {
+    dialog,
+    preview: () => within(dialog).getByLabelText("Preview").textContent,
+  };
 };
 
 beforeEach(() => {
   localStorage.clear();
-});
-
-test("writes along while someone speaks, and corrects it afterwards", async () => {
-  open("voice");
-  await record();
-  expect(screen.getByRole("region", { name: "Now recording" }).textContent).toContain(
-    "tomorrow at ate.",
-  );
-
-  await press("Stop");
-  await screen.findByText("2 places to check");
-  expect(text()).toBe(
-    "Um, call the plumber tomorrow at 8. Ask whether the new boiler fits next to the sink.",
-  );
-});
-
-test("lets people decide what they said", async () => {
-  open("voice");
-  await record();
-  await press("Stop");
-  await press("2 places to check");
-  await press("Unclear: sink.");
-  await press("see.");
-
-  expect(await screen.findByText("1 place to check")).toBeTruthy();
-  expect(text()).toContain("next to the see.");
-});
-
-test("keeps what was typed while the second model listens", async () => {
-  open("voice", "voice-slow");
-  await record();
-  await press("Stop");
-  await screen.findByText("Listening again…");
-  await userEvent.type(screen.getByRole("textbox", { name: "Note" }), "Thanks! ");
-  expect(text()).toContain("tomorrow at ate.");
-
-  await screen.findByText("2 places to check", {}, { timeout: 3000 });
-  expect(text()).toContain("tomorrow at 8.");
-  expect(text()).toContain("Thanks!");
 });
 
 test("finds a note by what was said, even if the note does not say it", async () => {
@@ -110,12 +63,6 @@ test("explains what to do without a language model", async () => {
   expect((await screen.findByRole("alert")).textContent).toContain("Start Ollama");
 });
 
-test("explains what to do without a microphone", async () => {
-  open("microphone-blocked");
-  await press("Record");
-  expect((await screen.findByRole("alert")).textContent).toContain("may not use the microphone");
-});
-
 test("says when changes are not saved", async () => {
   open("storage-full");
   await press("New note without recording");
@@ -124,13 +71,13 @@ test("says when changes are not saved", async () => {
 
 test("offers the speech models once, and uses them", async () => {
   open("voice-new");
-  await press("Download");
+  await press(/^Download/u);
   await waitFor(() => {
-    expect(screen.queryByRole("button", { name: "Download" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Download/u })).toBeNull();
   });
   await waitFor(
     () => {
-      expect(screen.queryByRole("region", { name: "Speech models" })).toBeNull();
+      expect(screen.queryByRole("region", { name: "Get speech models" })).toBeNull();
     },
     {
       timeout: 5000,
@@ -140,54 +87,101 @@ test("offers the speech models once, and uses them", async () => {
   expect(screen.getByRole("region", { name: "Now recording" }).textContent).toContain("plumber");
 });
 
-test("keeps nothing of a discarded recording", async () => {
-  open("voice");
-  await record();
-  await press("Discard");
-  await waitFor(() => {
-    expect(screen.queryByRole("region", { name: "Now recording" })).toBeNull();
+test("collapses what is below a heading, also after a restart", async () => {
+  keep("a", {
+    body: "# Trip\n\n## Pack\n\nSocks\n\n## Book\n\nTrain",
+    recordings: [],
   });
-  expect(screen.queryByRole("button", { name: "Play" })).toBeNull();
-  expect(text()).toBe("");
+  const first = open("voice");
+  await press(/^Trip/u);
+  await press("Collapse Pack");
+  expect(screen.getByText("Socks").checkVisibility()).toBe(false);
+  expect(screen.getByText("Train").checkVisibility()).toBe(true);
+  await waitFor(() => {
+    expect(localStorage.getItem("note:a")).toContain('"folded":[1]');
+  });
+
+  first.unmount();
+  open("voice");
+  await press(/^Trip/u);
+  await press("Expand Pack");
+  expect(screen.getByText("Socks").checkVisibility()).toBe(true);
 });
 
-test("plays from a word", async () => {
-  open("voice");
-  await record();
-  await press("Stop");
-  await press("2 places to check");
-  await press("plumber");
-  // It is the fourth word, and each takes 300 ms.
+test("exports summaries or everything, and says where the sound belongs", async () => {
+  open("library", "voice");
+  await press(/^Renovation/u);
+  const { dialog, preview } = await exported();
   await waitFor(() => {
-    expect(document.querySelector("audio")?.currentTime).toBeGreaterThanOrEqual(0.9);
+    expect(preview()).toContain("Ada wants to know where the **boiler** goes.");
   });
+  expect(preview()).not.toContain("<!--");
+
+  await userEvent.click(within(dialog).getByRole("radio", { name: /Everything/u }));
+  await userEvent.click(within(dialog).getByRole("checkbox", { name: /sound files/u }));
+  await waitFor(() => {
+    expect(preview()).toMatch(
+      /## What Ada said\s+<!-- Audio: Call with Ada\.wav -->\s+Um, call the plumber/u,
+    );
+  });
+  expect(preview()).not.toContain("Ada wants to know");
 });
 
-test("tidies each recording if someone wants that", async () => {
-  open("voice");
-  await press("Settings");
-  await userEvent.selectOptions(screen.getByLabelText(/Text of new recordings/u), "Tidied");
-  await press("Close settings");
-  await record();
-  await press("Stop");
+test("keeps a folder until someone deletes it, and its notes after that", async () => {
+  const { unmount } = open();
+  await press("New folder");
+  await userEvent.type(await screen.findByRole("textbox", { name: "New folder" }), "Garden");
+  await press("Create");
   await waitFor(() => {
-    expect(text()).toMatch(/^Call the plumber tomorrow at 8\./u);
+    expect(localStorage.getItem("folders")).toContain("Garden");
   });
+
+  unmount();
+  open();
+  const folders = await screen.findByRole("navigation", { name: "Folders" });
+  await userEvent.click(await within(folders).findByRole("button", { name: /^Garden/u }));
+  await press("New note without recording");
+  await userEvent.type(screen.getByRole("textbox", { name: "Note" }), "Roses");
+  await press("Delete this folder");
+  await press("Delete the folder");
+  await waitFor(() => {
+    expect(within(folders).queryByRole("button", { name: /Garden/u })).toBeNull();
+  });
+  expect(await screen.findByRole("button", { name: /^Roses/u })).toBeTruthy();
 });
 
-test("has a folder for as long as a note is in it", async () => {
+test("keeps a folder when its last note leaves", async () => {
   open("library");
   const folders = await screen.findByRole("navigation", { name: "Folders" });
   await press(/^Read the chapter/u);
   await userEvent.click(screen.getByText("Move to a folder…"));
   await userEvent.type(screen.getByLabelText("New folder"), "Ideas");
   await press("Move");
-  await userEvent.click(await within(folders).findByRole("button", { name: /^Ideas/u }));
+  expect(await within(folders).findByRole("button", { name: "Ideas 1" })).toBeTruthy();
 
   await userEvent.click(screen.getByText("Move to a folder…"));
   await press("No folder");
+  expect(await within(folders).findByRole("button", { name: "Ideas 0" })).toBeTruthy();
+});
+
+test("hides the folders if someone wants that", async () => {
+  open("library");
+  await press("Hide the folders");
   await waitFor(() => {
-    expect(within(folders).queryByRole("button", { name: /Ideas/u })).toBeNull();
+    expect(screen.queryByRole("navigation", { name: "Folders" })).toBeNull();
   });
-  expect(screen.getByRole("button", { name: /^Renovation/u })).toBeTruthy();
+  await press("Show the folders");
+  expect(await screen.findByRole("navigation", { name: "Folders" })).toBeTruthy();
+});
+
+test("puts a recording where someone is writing", async () => {
+  open("library", "voice");
+  await press(/^Renovation/u);
+  await userEvent.click(await screen.findByText("Choose tiles"));
+  await recordAll();
+
+  const { preview } = await exported();
+  await waitFor(() => {
+    expect(preview()).toMatch(/Choose tiles\s+Um, call the plumber[^#]+## What Ada said/u);
+  });
 });

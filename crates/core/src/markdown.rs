@@ -13,8 +13,23 @@ pub(crate) struct Line<'a> {
 /// the last one.
 const ENTITIES: [(&str, char); 4] = [("amp;", '&'), ("lt;", '<'), ("gt;", '>'), ("nbsp;", ' ')];
 
+/// What a line that stands for a recording has around its id.
+const RECORDING: (&str, &str) = ("![](recording:", ")");
+
+/// The line that stands for a recording in a note.
+pub(crate) fn recording_line(id: &str) -> String {
+    let (start, end) = RECORDING;
+    format!("{start}{id}{end}")
+}
+
+/// The id of the recording that this line stands for, if it is such a line.
+pub(crate) fn recording_id(line: &str) -> Option<&str> {
+    let (start, end) = RECORDING;
+    line.trim().strip_prefix(start)?.strip_suffix(end)
+}
+
 /// Text as Markdown that says exactly this. Written like the editor writes it, so that text can be
-/// found again after someone edited the note.
+/// found again in a note.
 pub(crate) fn escape(text: &str) -> String {
     let mut escaped = String::with_capacity(text.len());
     for character in text.chars() {

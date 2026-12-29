@@ -19,10 +19,11 @@ const ChoicesSchema = Schema.Struct({
   Live: Schema.NullOr(ModelName),
   /** Which model checks each recording, if it is installed. */
   Checking: Schema.NullOr(ModelName),
-  /** What happens to the text of each new recording. `Tidied` needs no language model. */
+  /** What the card of each new recording shows. `Tidied` needs no language model. */
   afterRecording: Schema.Literals([
     "Unchanged",
     "Tidied",
+    "Summarized",
     "Polished",
     "Formal",
     "Casual",
@@ -31,6 +32,12 @@ const ChoicesSchema = Schema.Struct({
   ]),
   /** A server on this computer that speaks OpenAI's protocol, as Ollama, LM Studio and llama.cpp do. */
   assistant: Schema.Struct({ address: Schema.String, model: Schema.String }),
+  /** Where the Record button records, while a note is open. */
+  recordInto: Schema.Literals(["OpenNote", "NewNote"]).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed("OpenNote" as const)),
+  ),
+  /** Whether the folders are shown next to the notes, where there is space. */
+  hasSidebar: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(true))),
 });
 type Choices = typeof ChoicesSchema.Type;
 export type AfterRecording = Choices["afterRecording"];
@@ -42,6 +49,8 @@ const DEFAULTS: Choices = {
   Checking: "CohereNano",
   afterRecording: "Unchanged",
   assistant: { address: "http://localhost:11434/v1", model: "" },
+  recordInto: "OpenNote",
+  hasSidebar: true,
 };
 
 const openStore = Effect.map(KeyValueStore.KeyValueStore, (store) =>
@@ -106,6 +115,23 @@ export class Settings {
     return this.models.filter(
       ({ model, isInstalled }) => !isInstalled && (model === Live || model === Checking),
     );
+  }
+
+  /** Whether the person left the choice of speech models to the app. */
+  get isRecommended() {
+    const { Live, Checking } = this.choices;
+    return Live === DEFAULTS.Live && Checking === DEFAULTS.Checking;
+  }
+
+  async useRecommended() {
+    await this.change({ Live: DEFAULTS.Live, Checking: DEFAULTS.Checking });
+  }
+
+  async downloadMissing() {
+    for (const { model } of this.missing) {
+      // oxlint-disable-next-line no-await-in-loop -- the first is useful before the second is there
+      await this.download(model);
+    }
   }
 
   async download(model: Model) {

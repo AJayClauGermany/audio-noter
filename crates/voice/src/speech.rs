@@ -16,7 +16,7 @@ use app_core::{Transcript, Word};
 use serde::Serialize;
 use transcribe_cpp::{RunOptions, SessionOptions, StreamOptions};
 
-use crate::{Model, RecordingError};
+use crate::{Model, Purpose, RecordingError};
 
 /// If this many samples are still waiting when a recording ends, its live transcript is given up
 /// instead of letting someone wait for it. The other model transcribes the recording anyway.
@@ -79,21 +79,29 @@ pub(crate) struct LiveText {
 }
 
 /// Keeps models loaded, because that takes a moment. Clones share them.
+///
+/// A model that is used for both purposes is loaded for each, because one that follows speech
+/// refuses to transcribe a recording at the same time.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Engine {
-    loaded: Arc<Mutex<HashMap<Model, LoadedModel>>>,
+    loaded: Arc<Mutex<HashMap<(Model, Purpose), LoadedModel>>>,
 }
 
 impl Engine {
     /// Loads the model in this file, unless that has happened already.
-    pub(crate) fn load(&self, model: Model, path: &Path) -> Result<LoadedModel, TranscribeError> {
+    pub(crate) fn load(
+        &self,
+        model: Model,
+        purpose: Purpose,
+        path: &Path,
+    ) -> Result<LoadedModel, TranscribeError> {
         // Held while loading, so that nothing is loaded twice.
         let mut loaded = self.loaded.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some(model) = loaded.get(&model) {
+        if let Some(model) = loaded.get(&(model, purpose)) {
             return Ok(model.clone());
         }
         let new = LoadedModel(transcribe_cpp::Model::load(path)?);
-        loaded.insert(model, new.clone());
+        loaded.insert((model, purpose), new.clone());
         drop(loaded);
         Ok(new)
     }
@@ -102,7 +110,7 @@ impl Engine {
         self.loaded
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .remove(&model);
+            .retain(|(loaded, _), _| *loaded != model);
     }
 }
 

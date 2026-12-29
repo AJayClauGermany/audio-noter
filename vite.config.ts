@@ -79,7 +79,12 @@ export default defineConfig({
         },
       },
       {
-        files: ["web/src/lib/platform/**", "web/src/service-worker/**", "web/src/**/*.test.ts"],
+        files: [
+          "web/src/lib/platform/**",
+          "web/src/lib/testing/**",
+          "web/src/service-worker/**",
+          "web/src/**/*.test.ts",
+        ],
         rules: { "eslint/no-restricted-globals": "off" },
       },
       {
@@ -87,7 +92,7 @@ export default defineConfig({
         rules: { "eslint/no-restricted-imports": "off" },
       },
       {
-        files: ["**/*.test.ts"],
+        files: ["**/*.test.ts", "web/src/lib/testing/**"],
         rules: {
           // Tests imitate Tauri, which rejects with plain values.
           "eslint/prefer-promise-reject-errors": "off",

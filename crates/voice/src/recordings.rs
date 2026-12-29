@@ -90,7 +90,7 @@ impl Recordings {
         Self { directory }
     }
 
-    fn path(&self, id: &RecordingId) -> PathBuf {
+    pub(crate) fn path(&self, id: &RecordingId) -> PathBuf {
         self.directory.join(&id.0).with_extension("wav")
     }
 

@@ -5,17 +5,16 @@ import { KeyValueStore } from "effect/persistence";
 import type { PlatformLayer } from "../platform.ts";
 import { WebBackend } from "./backend.ts";
 import { WebNotifications } from "./notifications.ts";
-import { WebRecorder } from "./recorder.ts";
-import { WebRecordings } from "./recordings.ts";
+import { WebPlaces } from "./places.ts";
 import { ServiceWorker } from "./service-worker.ts";
-import { WebTranscriber } from "./transcriber.ts";
+import { WebVoice } from "./voice.ts";
 
 /** Any browser, including the installed web app. */
 export const WebPlatform: PlatformLayer = Layer.mergeAll(
   WebBackend,
   WebNotifications,
-  WebRecorder.pipe(Layer.provideMerge(WebRecordings)),
-  WebTranscriber,
+  WebPlaces,
+  WebVoice,
   FetchHttpClient.layer,
   KeyValueStore.layerStorage(() => localStorage),
   ServiceWorker,

@@ -7,7 +7,8 @@
   interface Props {
     readonly passage: Extract<Passage, { readonly _tag: "Disputed" }>;
     readonly onsettle: (choice: "Text" | "Alternative") => void;
-    readonly onlisten: () => void;
+    /** Not given if there is no sound to listen to. */
+    readonly onlisten: (() => void) | undefined;
   }
 
   const { passage, onsettle, onlisten }: Props = $props();
@@ -22,8 +23,10 @@
     <button type="button" class="text-button bg-background" onclick={() => onsettle("Alternative")}>
       {passage.alternative || "Nothing"}
     </button>
-    <button type="button" class="text-button bg-transparent" onclick={onlisten}>
-      <Play /> Listen
-    </button>
+    {#if onlisten}
+      <button type="button" class="text-button bg-transparent" onclick={onlisten}>
+        <Play /> Listen
+      </button>
+    {/if}
   </div>
 </div>

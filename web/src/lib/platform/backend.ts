@@ -4,7 +4,9 @@ import { Context, type Effect } from "effect";
 import type {
   Browse,
   Comparison,
-  Correction,
+  Contents,
+  Detail,
+  Document,
   Listing,
   Prompt,
   RewriteError,
@@ -13,6 +15,9 @@ import type {
 } from "./web/wasm/app_wasm.js";
 
 export type {
+  Contents,
+  Detail,
+  Document,
   Entry,
   Listing,
   NoteSummary,
@@ -32,12 +37,14 @@ export class Backend extends Context.Service<
     readonly browse: (request: Browse) => Effect.Effect<Listing>;
     /** Finds the words that two models heard differently. */
     readonly compare: (checked: Transcript, draft: Transcript) => Effect.Effect<Comparison>;
-    /** Replaces one transcript in a note with another, and keeps what was edited. */
-    readonly correct: (
-      body: string,
-      before: Transcript,
-      after: Transcript,
-    ) => Effect.Effect<Correction>;
+    /** Finds where recordings belong in the text of a note that has no lines for them yet. */
+    readonly place: (contents: Contents) => Effect.Effect<string>;
+    /** Writes a note with text in place of its recordings, and comments that name sound files. */
+    readonly writeOut: (
+      contents: Contents,
+      detail: Detail,
+      withSound: boolean,
+    ) => Effect.Effect<Document>;
     /** Removes sounds like "um" and repeated words, without a language model. */
     readonly tidy: (markdown: string) => Effect.Effect<string>;
     /** What to ask a language model. */

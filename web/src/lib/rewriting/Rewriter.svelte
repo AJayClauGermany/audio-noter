@@ -3,22 +3,21 @@
   import { Effect } from "effect";
 
   import { getApp } from "../app.svelte.ts";
+  import { contentsOf, type Note } from "../notes/note.ts";
   import NotePreview from "../notes/NotePreview.svelte";
   import { Backend } from "../platform/backend.ts";
   import { getRuntime } from "../runtime.ts";
-  import { WandSparkles } from "../ui/icons.ts";
-  import Menu from "../ui/Menu.svelte";
-  import MenuItem from "../ui/MenuItem.svelte";
   import { explainProblem, rewrite } from "./rewrite.ts";
+  import RewriteMenu from "./RewriteMenu.svelte";
   import { type RewriteName, STYLES } from "./styles.ts";
 
   interface Props {
-    readonly markdown: string;
+    readonly note: Note;
     readonly onreplace: (markdown: string) => void;
     readonly onadd: (markdown: string) => void;
   }
 
-  const { markdown, onreplace, onadd }: Props = $props();
+  const { note, onreplace, onadd }: Props = $props();
 
   type State =
     | { readonly _tag: "Idle" }
@@ -39,10 +38,14 @@
     current = { _tag: "Running", stop };
     dialog?.showModal();
     const result = await runtime.runPromise(
-      (chosen === "Tidied"
-        ? Backend.use((backend) => backend.tidy(markdown))
-        : rewrite(markdown, chosen, settings.choices.assistant)
-      ).pipe(
+      Effect.gen(function* () {
+        const backend = yield* Backend;
+        // Its recordings are part of what a note says.
+        const { markdown } = yield* backend.writeOut(contentsOf(note), "Everything", false);
+        return yield* chosen === "Tidied"
+          ? backend.tidy(markdown)
+          : rewrite(markdown, chosen, settings.choices.assistant);
+      }).pipe(
         Effect.match({
           onSuccess: (text): State => ({ _tag: "Done", text }),
           onFailure: (problem): State => ({ _tag: "Failed", message: explainProblem(problem) }),
@@ -69,17 +72,7 @@
   }
 </script>
 
-<Menu label="Rewrite">
-  {#snippet icon()}<WandSparkles />{/snippet}
-  {#each STYLES as style (style.name)}
-    <MenuItem onclick={() => start(style.name)}>
-      <span class="grid">
-        {style.label}
-        <span class="text-muted-foreground text-xs">{style.description}</span>
-      </span>
-    </MenuItem>
-  {/each}
-</Menu>
+<RewriteMenu onchoose={start} />
 
 <dialog bind:this={dialog} onclose={close} class="dialog w-xl" aria-label="Rewritten note">
   <div class="grid gap-4">

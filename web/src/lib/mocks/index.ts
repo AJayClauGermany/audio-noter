@@ -3,9 +3,17 @@ import { HttpClient, HttpClientError, HttpClientResponse } from "effect/http";
 import { KeyValueStore } from "effect/persistence";
 
 import { Notifications, NotificationsBlocked } from "../platform/notifications.ts";
+import { type Place, Places } from "../platform/places.ts";
 import type { Platform, PlatformLayer } from "../platform/platform.ts";
 import { library } from "./library.ts";
 import { voice } from "./voice.ts";
+
+const DATA = "/Users/ada/Library/Application Support/Audio Noter";
+const PLACES: readonly Place[] = [
+  { kept: "Notes", path: `${DATA}/storage.json` },
+  { kept: "Recordings", path: `${DATA}/recordings` },
+  { kept: "Models", path: `${DATA}/models` },
+];
 
 /**
  * Situations that are hard to reach by hand. During development, `/?mock=<name>` switches one on;
@@ -43,6 +51,11 @@ const scenarios = {
       ),
     ),
   ),
+  /** A computer that says where things are, but cannot open a folder. */
+  places: Layer.succeed(Places, {
+    all: Effect.succeed(PLACES),
+    open: () => Effect.fail({ _tag: "PlaceNotShown", message: "There is no file manager." }),
+  }),
   "notifications-blocked": Layer.succeed(Notifications, {
     send: () => Effect.fail(new NotificationsBlocked()),
   }),

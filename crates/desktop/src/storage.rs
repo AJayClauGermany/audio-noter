@@ -5,6 +5,8 @@
     reason = "`#[tauri::command]` generates it for async commands that borrow state"
 )]
 
+use std::path::PathBuf;
+
 use app_storage::{Store as _, StoreError};
 use serde::Serialize;
 use tauri::{AppHandle, Manager as _, State, async_runtime};
@@ -20,9 +22,12 @@ const FILE_NAME: &str = if cfg!(feature = "sqlite") {
     "storage.json"
 };
 
+pub(crate) fn path(app: &AppHandle) -> tauri::Result<PathBuf> {
+    Ok(app.path().app_data_dir()?.join(FILE_NAME))
+}
+
 pub(crate) fn open(app: &AppHandle) -> Result<AppStore, Box<dyn std::error::Error>> {
-    let path = app.path().app_data_dir()?.join(FILE_NAME);
-    Ok(async_runtime::block_on(AppStore::open(path))?)
+    Ok(async_runtime::block_on(AppStore::open(path(app)?))?)
 }
 
 /// A [`StoreError`] in a form the frontend can receive.

@@ -28,6 +28,8 @@ An app for spoken notes: Rust core, Tauri desktop shell and Svelte frontend. The
 | `Recorder`      | Web Audio                 | `app-voice`                        |
 | `Recordings`    | The website's own files   | `app-voice`, in the data directory |
 | `Transcriber`   | No models                 | `app-voice`                        |
+| `Exporter`      | Downloads                 | `app-voice`, in the downloads      |
+| `Places`        | Unknown                   | Paths, and the file manager        |
 
 Everything else, including components, uses these services. Never check for Tauri.
 
@@ -98,8 +100,8 @@ To see whether tests would notice a mistake, `mask mutants` makes small mistakes
 
 `app-voice` records, keeps recordings and runs the models. `Voice` is all that others see of it.
 
-- A live model writes along. When the recording ends, a checking model of another family hears all of it. `Transcript::compare` finds where they differ, and `correct` brings the better text into the note without touching what the person changed. Both are in the core.
-- Notes are Markdown. `escape` in the core must write text as the editor does, or `correct` does not find it again.
+- A live model writes along. When the recording ends, a checking model hears all of it, by default one of another family. `Transcript::compare` in the core finds where they differ. The words are kept with the recording, never in the text of the note.
+- Notes are Markdown, with a line for each recording. [DATA-002](docs/decisions/DATA-002-recordings-are-lines-in-the-markdown-of-a-note.md) describes it. `escape` in the core must write text as the editor does, or `place` does not find the words of older notes.
 - To try the models on a file, without the app:
 
 ```bash

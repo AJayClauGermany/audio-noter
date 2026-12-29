@@ -6,6 +6,8 @@ compile_error!(
 );
 
 mod commands;
+mod menu;
+mod places;
 mod storage;
 mod voice;
 
@@ -27,7 +29,8 @@ fn ipc() -> Builder<tauri::Wry> {
         .commands(collect_commands![
             commands::browse,
             commands::compare,
-            commands::correct,
+            commands::place,
+            commands::write_out,
             commands::tidy,
             commands::prompt,
             commands::read_answer,
@@ -36,10 +39,13 @@ fn ipc() -> Builder<tauri::Wry> {
             voice::recording_save,
             voice::recording_load,
             voice::recording_remove,
+            voice::export,
             voice::transcribe,
             voice::models,
             voice::model_download,
             voice::model_remove,
+            places::places,
+            places::place_open,
             storage::storage_get,
             storage::storage_set,
             storage::storage_remove,
@@ -96,6 +102,8 @@ pub fn run() -> tauri::Result<()> {
             #[cfg(feature = "inspect")]
             app.add_capability(include_str!("../capability-inspect.json"))?;
 
+            #[cfg(target_os = "macos")]
+            app.set_menu(menu::named(app.handle())?)?;
             app.manage(storage::open(app.handle())?);
             app.manage(voice::open(app.handle())?);
             Ok(())

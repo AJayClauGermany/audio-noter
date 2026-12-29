@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "specta", derive(specta::Type))]
 #[cfg_attr(feature = "wasm", derive(tsify::Tsify))]
 pub enum Style {
+    /// Only what matters most, in a few sentences.
+    Summarized,
     /// As before, but well written.
     Polished,
     /// As in a letter to someone you do not know.
@@ -53,6 +55,10 @@ no introduction, no explanation and no code fence.";
 impl Style {
     const fn task(self) -> &'static str {
         match self {
+            Self::Summarized => {
+                "Summarize the note in one to three short sentences, as someone would who wants to \
+                 remember what it is about. Answer without a heading or a list."
+            }
             Self::Polished => {
                 "Correct grammar and punctuation, and remove filler words, repetitions and false \
                  starts. Keep the wording and the tone otherwise as they are."

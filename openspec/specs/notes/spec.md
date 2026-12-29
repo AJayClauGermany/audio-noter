@@ -31,7 +31,7 @@ The app SHALL list notes by when they last changed, the latest first, in groups 
 
 ### Requirement: Organise in folders
 
-The app SHALL let people move a note to a folder, and list only the notes of a folder. A folder SHALL exist for as long as a note is in it.
+The app SHALL let people make folders, move a note to one, and list only the notes of a folder. A folder SHALL exist until someone deletes it, which SHALL NOT delete its notes. The list of folders can be hidden.
 
 #### Scenario: A new folder
 
@@ -41,7 +41,22 @@ The app SHALL let people move a note to a folder, and list only the notes of a f
 #### Scenario: The last note leaves
 
 - **WHEN** someone moves the only note in "Ideas" elsewhere
-- **THEN** "Ideas" is no longer listed
+- **THEN** "Ideas" is still listed, without notes
+
+#### Scenario: An empty folder
+
+- **WHEN** someone makes the folder "Garden" next to the notes, and opens the app again
+- **THEN** "Garden" is listed without notes
+
+#### Scenario: Deleted
+
+- **WHEN** someone deletes the folder "Garden", which has a note
+- **THEN** "Garden" is no longer listed, and the note is among all notes
+
+#### Scenario: More room
+
+- **WHEN** someone hides the folders
+- **THEN** the list of notes takes their place, and has a button that shows them again
 
 ### Requirement: Save without asking
 
@@ -65,3 +80,26 @@ The app SHALL offer headings, bold, italics, bulleted and numbered lists, and li
 
 - **WHEN** someone types "# Shopping" at the start of a line
 - **THEN** "Shopping" becomes a heading
+
+### Requirement: Fold away sections
+
+The app SHALL let people hide what is below a heading, up to the next one of the same or a higher level, and remember it. It SHALL show a section again when someone writes in it.
+
+#### Scenario: Folded
+
+- **WHEN** someone folds "Pack", which is followed by "Book" at the same level, and opens the app again
+- **THEN** what is below "Pack" is hidden, and what is below "Book" is not
+
+### Requirement: Say where everything is
+
+The desktop app SHALL show where notes, recordings and speech models are on this computer, and open these folders. The web app SHALL say that they are in the browser.
+
+#### Scenario: Looking for a recording
+
+- **WHEN** someone opens the settings and presses the button next to "Recordings"
+- **THEN** the folder with the sound files opens
+
+#### Scenario: In the browser
+
+- **WHEN** someone opens the settings of the web app
+- **THEN** it says that deleting the data of the website also deletes notes and recordings
