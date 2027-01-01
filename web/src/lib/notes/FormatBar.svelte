@@ -1,15 +1,26 @@
-<!-- Buttons for what the editor can do with the selected text. -->
+<!-- Buttons for what the editor can do with the selected text, and for writing the date and time. -->
 <script lang="ts">
   import type { Editor } from "@tiptap/core";
 
-  import { Bold, Heading, Italic, List, ListChecks, ListOrdered } from "../ui/icons.ts";
+  import {
+    Bold,
+    Calendar,
+    Clock,
+    Heading,
+    Italic,
+    List,
+    ListChecks,
+    ListOrdered,
+  } from "../ui/icons.ts";
 
   interface Props {
     /** A new object after every change, so that the buttons follow. */
     readonly editor: { readonly current: Editor };
+    readonly ondate: () => void;
+    readonly ontime: () => void;
   }
 
-  const { editor }: Props = $props();
+  const { editor, ondate, ontime }: Props = $props();
 
   const formats = $derived([
     {
@@ -64,4 +75,22 @@
       <Icon />
     </button>
   {/each}
+  <button
+    type="button"
+    class="icon-button"
+    aria-label="Date"
+    title="Date (Ctrl or ⌘ + ;)"
+    onclick={ondate}
+  >
+    <Calendar />
+  </button>
+  <button
+    type="button"
+    class="icon-button"
+    aria-label="Time"
+    title="Time (Ctrl or ⌘ + Shift + ;)"
+    onclick={ontime}
+  >
+    <Clock />
+  </button>
 </div>

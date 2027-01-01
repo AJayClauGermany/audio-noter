@@ -4,6 +4,7 @@ Say it, find it later. Press one button and speak: the words appear while you sa
 
 - **Two opinions.** A fast model writes along. A more careful one of another family listens to the whole recording, corrects the text, and marks the words on which the two disagree. Listen to them, and pick what you meant.
 - **Notes as you know them.** Folders, pinned notes, a list by date, headings that fold, bold, italics and checklists.
+- **Date and time at a key.** Ctrl or ⌘ with `;` writes today's date, and with Shift as well, the time, as in spreadsheets.
 - **Recordings where you made them.** Each one is a card in the text, with a name, and a summary or what was said.
 - **The original stays.** Every recording keeps its sound and its words. Click a word to hear it.
 - **Yours to take along.** Export a note as Markdown, with summaries or every word, and with the sound files if you want them.

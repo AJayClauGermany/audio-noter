@@ -185,3 +185,11 @@ test("puts a recording where someone is writing", async () => {
     expect(preview()).toMatch(/Choose tiles\s+Um, call the plumber[^#]+## What Ada said/u);
   });
 });
+
+test("writes the date at the end of a note that nobody has clicked into", async () => {
+  keep("a", { body: "# Trip\n\nDeparture: ", recordings: [] });
+  open();
+  await press(/^Trip/u);
+  await press("Date");
+  expect(text()).toMatch(/^TripDeparture:.*\d/u);
+});
