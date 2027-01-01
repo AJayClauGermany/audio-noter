@@ -8,3 +8,7 @@ prove = "kani --package app-core --output-format terse -Z loop-contracts -Z unst
 lint-wasm = "clippy --package app-wasm --lib --target wasm32-unknown-unknown -- -D warnings"
 # Builds the WebAssembly package that the frontend uses.
 wasm = "run --quiet --package app-wasm"
+
+[target.'cfg(target_os = "macos")']
+# Gives the desktop app its name in the Dock during development.
+runner = "scripts/run-on-macos.sh"
