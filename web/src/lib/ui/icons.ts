@@ -1,8 +1,10 @@
 // One by one, because importing all of Lucide takes the development server seconds.
 export { default as AudioLines } from "@lucide/svelte/icons/audio-lines";
 export { default as Bold } from "@lucide/svelte/icons/bold";
+export { default as Calendar } from "@lucide/svelte/icons/calendar";
 export { default as ChevronDown } from "@lucide/svelte/icons/chevron-down";
 export { default as ChevronLeft } from "@lucide/svelte/icons/chevron-left";
+export { default as Clock } from "@lucide/svelte/icons/clock";
 export { default as CornerLeftUp } from "@lucide/svelte/icons/corner-left-up";
 export { default as Download } from "@lucide/svelte/icons/download";
 export { default as Ellipsis } from "@lucide/svelte/icons/ellipsis";

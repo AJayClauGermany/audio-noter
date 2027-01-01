@@ -10,6 +10,7 @@
   import { setNoteId } from "./note-context.ts";
   import type { Note } from "./note.ts";
   import RecordingBlock from "./RecordingBlock.svelte";
+  import { insertDate, insertTime, Stamps } from "./stamps.ts";
 
   interface Props {
     readonly note: Note;
@@ -49,6 +50,7 @@
           library.update(noteId, () => ({ folded: now }));
         },
       }),
+      Stamps,
     ],
     content: body,
     contentType: "markdown",
@@ -87,5 +89,9 @@
   });
 </script>
 
-<FormatBar editor={{ current: $editor }} />
+<FormatBar
+  editor={{ current: $editor }}
+  ondate={() => insertDate($editor, hasCursor)}
+  ontime={() => insertTime($editor, hasCursor)}
+/>
 <EditorContent editor={$editor} />

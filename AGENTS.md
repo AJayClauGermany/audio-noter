@@ -225,7 +225,7 @@ You only need the tools for the part you work on.
 | Desktop    | Both, and Tauri             | `mask check`      | `mask test` and `mask e2e desktop` |
 
 - `mask check` and `mask test` cover all three. `mask fix` formats and auto-fixes. Run them before calling a change done.
-- `mask dev` serves the frontend at http://localhost:5173 and rebuilds the Rust core when it changes. Tests and builds also build it first. `mask dev desktop` runs the desktop app; add `--sqlite` for SQLite.
+- `mask dev` serves the frontend at http://localhost:5173 and rebuilds the Rust core when it changes. Tests and builds also build it first. `mask dev desktop` runs the desktop app; add `--sqlite` for SQLite. On macOS, `scripts/run-on-macos.sh` gives it its name in the Dock.
 - `mask agent "claude --resume"` runs an agent in the sandbox. `mask sandbox` checks that the sandbox works.
 - `echo "Um, hello" | mask cli tidy` runs the CLI.
 - `mask e2e desktop` works on Linux with `webkitgtk-webdriver` installed (`webkit2gtk-driver` before Ubuntu 26.04) and skips itself elsewhere. Without a display, it uses `xvfb-run`.
