@@ -6,6 +6,7 @@ compile_error!(
 );
 
 mod commands;
+#[cfg(desktop)]
 mod menu;
 mod places;
 mod storage;
