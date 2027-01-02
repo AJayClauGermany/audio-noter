@@ -64,6 +64,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Compiling takes ten minutes, and what follows can fail as well.
+          cache-on-failure: true
       - uses: voidzero-dev/setup-vp@v1.23.1
         with:
           node-version-file: .node-version
@@ -80,6 +83,30 @@ jobs:
               -exec cp {} "files/Audio-Noter-${{ matrix.name }}.$kind" \;
           done
           ls -l files
+      # A package can be complete and still not open.
+      - name: Start the Mac app
+        if: runner.os == 'macOS'
+        run: |
+          hdiutil attach files/*.dmg -mountpoint /tmp/disk
+          cp -R "/tmp/disk/Audio Noter.app" /Applications/
+          codesign --verify --strict --verbose "/Applications/Audio Noter.app"
+          codesign --display --entitlements - "/Applications/Audio Noter.app" | grep audio-input
+          "/Applications/Audio Noter.app/Contents/MacOS/app-desktop" &
+          sleep 15
+          kill $!
+      - name: Start the Linux app
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get install -y ./files/*.deb xvfb
+          chmod +x files/*.AppImage
+          xvfb-run -a app-desktop &
+          deb=$!
+          APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a files/*.AppImage &
+          appimage=$!
+          sleep 15
+          # Fails for one that has ended.
+          kill "$deb"
+          kill "$appimage"
       - uses: actions/upload-artifact@v7
         with:
           name: ${{ matrix.name }}
