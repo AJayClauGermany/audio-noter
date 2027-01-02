@@ -10,9 +10,9 @@ const WAVEFORM_BARS: usize = 160;
 const SILENCE_DECIBELS: f32 = 60.0;
 
 /// Length of the header that [`wav_header`] writes.
-const WAV_HEADER_LENGTH: u32 = 44;
+pub const WAV_HEADER_LENGTH: u32 = 44;
 
-/// The bytes are not a WAV file as [`encode_wav`] writes it.
+/// The bytes are not a WAV file as a [`Tape`](crate::Tape) makes it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("this is not a WAV file with one channel of 16-bit samples at {SAMPLE_RATE} Hz")]
 pub struct NotOurWav;
@@ -55,15 +55,7 @@ pub fn encode_pcm(samples: &[f32]) -> Vec<u8> {
         .collect()
 }
 
-/// A complete WAV file.
-#[must_use]
-pub fn encode_wav(samples: &[f32]) -> Vec<u8> {
-    let mut file = wav_header(u32::try_from(samples.len()).unwrap_or(u32::MAX));
-    file.extend(encode_pcm(samples));
-    file
-}
-
-/// Reads a file that [`encode_wav`] wrote.
+/// Reads a file that a [`Tape`](crate::Tape) made.
 ///
 /// # Errors
 ///
@@ -74,11 +66,17 @@ pub fn decode_wav(file: &[u8]) -> Result<Vec<f32>, NotOurWav> {
     if header != wav_header(samples) {
         return Err(NotOurWav);
     }
+    Ok(decode_pcm(data))
+}
+
+/// The samples that [`encode_pcm`] wrote.
+#[must_use]
+pub fn decode_pcm(data: &[u8]) -> Vec<f32> {
     let (numbers, _rest) = data.as_chunks();
-    Ok(numbers
+    numbers
         .iter()
         .map(|number| f32::from(i16::from_le_bytes(*number)) / f32::from(i16::MAX))
-        .collect())
+        .collect()
 }
 
 /// How long this many samples last.
@@ -127,6 +125,12 @@ pub fn waveform(levels: &[u8]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn encode_wav(samples: &[f32]) -> Vec<u8> {
+        let mut file = wav_header(u32::try_from(samples.len()).unwrap());
+        file.extend(encode_pcm(samples));
+        file
+    }
 
     /// Tries every number that a sample can be, which makes it a proof. See GEN-006.
     #[test]

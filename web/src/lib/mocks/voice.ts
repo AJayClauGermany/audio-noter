@@ -103,10 +103,13 @@ const silence = () => {
 };
 
 const inMemory = Layer.sync(Recordings, () => {
-  const sounds = new Map<string, Blob>();
+  // The app was closed while it recorded the first one.
+  const sounds = new Map([["interrupted", silence()]]);
   return {
     save: (id) => Effect.sync(() => (sounds.set(id, silence()), SPOKEN)),
     load: (id) => Effect.succeed(sounds.get(id) ?? silence()),
+    recover: (id) =>
+      sounds.has(id) ? Effect.succeed(SPOKEN) : Effect.fail({ _tag: "RecordingMissing" }),
     remove: (id) => Effect.sync(() => void sounds.delete(id)),
   };
 });

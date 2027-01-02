@@ -22,6 +22,8 @@ export type Heard =
   | { readonly _tag: "Text"; readonly committed: string; readonly tentative: string }
   /** There will be no live text. The recording continues. */
   | { readonly _tag: "TextFailed"; readonly message: string }
+  /** Nothing was recorded for a while. The recording continues. */
+  | { readonly _tag: "Gap"; readonly seconds: number }
   /** The microphone is gone. What was recorded until then is kept, once the recording is stopped. */
   | { readonly _tag: "Interrupted"; readonly message: string };
 

@@ -52,6 +52,7 @@ const TauriRecordings = Layer.succeed(Recordings, {
           : Effect.die(file),
       ),
     ),
+  recover: (id) => call("recordings.recover", () => commands.recordingRecover(id)),
   remove: (id) => call("recordings.remove", () => commands.recordingRemove(id)).pipe(Effect.asVoid),
 });
 

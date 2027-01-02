@@ -1,17 +1,17 @@
 //! Recordings on disk.
 
 use std::{
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{self, BufWriter, Seek as _, Write as _},
     path::PathBuf,
     str::FromStr,
 };
 
-use app_core::audio;
+use app_core::{
+    Tape,
+    audio::{self, SAMPLE_RATE, WAV_HEADER_LENGTH},
+};
 use serde::{Deserialize, Serialize};
-
-/// Samples in each step of a waveform, before it is made to fit.
-const WAVEFORM_STEP: usize = 480;
 
 /// Identifies a recording: letters, digits and hyphens, so that it is safe as the name of a file.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize, specta::Type)]
@@ -98,13 +98,10 @@ impl Recordings {
     pub(crate) fn create(&self, id: &RecordingId) -> Result<OpenRecording, RecordingError> {
         fs::create_dir_all(&self.directory)?;
         let mut file = BufWriter::new(File::create(self.path(id))?);
+        let tape = new_tape()?;
         // Says that it is empty until the end is known.
-        file.write_all(&audio::wav_header(0))?;
-        Ok(OpenRecording {
-            file,
-            samples: 0,
-            levels: Vec::new(),
-        })
+        file.write_all(&tape.header())?;
+        Ok(OpenRecording { file, tape })
     }
 
     pub(crate) fn save(
@@ -113,14 +110,26 @@ impl Recordings {
         samples: &[f32],
     ) -> Result<Recording, RecordingError> {
         let mut file = self.create(id)?;
-        for step in samples.chunks(WAVEFORM_STEP) {
-            file.write(step)?;
-        }
+        file.write(samples)?;
         Ok(file.close()?)
     }
 
     pub(crate) fn load(&self, id: &RecordingId) -> Result<Vec<u8>, RecordingError> {
         Ok(fs::read(self.path(id))?)
+    }
+
+    pub(crate) fn recover(&self, id: &RecordingId) -> Result<Recording, RecordingError> {
+        let length = usize::try_from(WAV_HEADER_LENGTH).map_err(io::Error::other)?;
+        let file = self.load(id)?;
+        let mut tape = new_tape()?;
+        let same = tape.push(&audio::decode_pcm(file.get(length..).unwrap_or_default()));
+        // Only the header was wrong. Writing nothing else cannot lose anything.
+        let mut file = OpenOptions::new().write(true).open(self.path(id))?;
+        file.write_all(&tape.header())?;
+        let end = length.saturating_add(same.len());
+        file.set_len(u64::try_from(end).map_err(io::Error::other)?)?;
+        file.sync_all()?;
+        Ok(describe(&tape))
     }
 
     pub(crate) fn samples(&self, id: &RecordingId) -> Result<Vec<f32>, RecordingError> {
@@ -137,34 +146,38 @@ impl Recordings {
     }
 }
 
+/// For samples as the speech models want them.
+fn new_tape() -> io::Result<Tape> {
+    Tape::new(SAMPLE_RATE).map_err(io::Error::other)
+}
+
+fn describe(tape: &Tape) -> Recording {
+    Recording {
+        duration_ms: tape.duration_ms(),
+        waveform: tape.waveform(),
+    }
+}
+
 /// A recording that is still being written. Goes to the disk as it grows, to need little memory.
 #[derive(Debug)]
 pub(crate) struct OpenRecording {
     file: BufWriter<File>,
-    samples: usize,
-    levels: Vec<u8>,
+    tape: Tape,
 }
 
 impl OpenRecording {
     /// Adds samples, and returns how loud they are.
     pub(crate) fn write(&mut self, samples: &[f32]) -> io::Result<u8> {
-        self.file.write_all(&audio::encode_pcm(samples))?;
-        self.samples = self.samples.saturating_add(samples.len());
-        let level = audio::loudness(samples);
-        self.levels.push(level);
-        Ok(level)
+        self.file.write_all(&self.tape.push(samples))?;
+        Ok(self.tape.level())
     }
 
     /// Completes the file.
     pub(crate) fn close(mut self) -> io::Result<Recording> {
-        let samples = u32::try_from(self.samples).map_err(io::Error::other)?;
         self.file.rewind()?;
-        self.file.write_all(&audio::wav_header(samples))?;
+        self.file.write_all(&self.tape.header())?;
         self.file.into_inner()?.sync_all()?;
-        Ok(Recording {
-            duration_ms: audio::duration_ms(self.samples),
-            waveform: audio::waveform(&self.levels),
-        })
+        Ok(describe(&self.tape))
     }
 }
 
@@ -198,5 +211,33 @@ mod tests {
         recordings.remove(&id).unwrap();
         recordings.remove(&id).unwrap();
         assert_eq!(recordings.load(&id), Err(RecordingError::RecordingMissing));
+    }
+
+    #[test]
+    fn a_recording_that_broke_off_can_be_completed() {
+        let directory = tempfile::tempdir().unwrap();
+        let recordings = Recordings::new(directory.path().to_owned());
+        let id: RecordingId = "a".parse().unwrap();
+        let mut open = recordings.create(&id).unwrap();
+        open.write(&vec![0.5; 16_000]).unwrap();
+        // Like a power cut: what was written is there, and nobody completes it.
+        drop(open);
+        OpenOptions::new()
+            .append(true)
+            .open(recordings.path(&id))
+            .unwrap()
+            .write_all(&[1])
+            .unwrap();
+        assert!(recordings.samples(&id).is_err());
+
+        let recovered = recordings.recover(&id).unwrap();
+        assert_eq!(recovered.duration_ms, 1_000);
+        assert_eq!(recordings.samples(&id).unwrap().len(), 16_000);
+        assert_eq!(recordings.recover(&id), Ok(recovered));
+        let missing = "b".parse().unwrap();
+        assert_eq!(
+            recordings.recover(&missing),
+            Err(RecordingError::RecordingMissing)
+        );
     }
 }

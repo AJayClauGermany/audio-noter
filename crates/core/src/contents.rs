@@ -8,6 +8,9 @@ use crate::{
     notes::readable,
 };
 
+/// What is around the name of a sound file, in the comment that says where it belongs.
+const SOUND_COMMENT: (&str, &str) = ("<!-- Audio: ", " -->");
+
 /// How the editor writes an empty paragraph.
 const EMPTY_PARAGRAPH: &str = "&nbsp;";
 
@@ -49,6 +52,9 @@ pub enum Detail {
     Summaries,
     /// Everything that was said.
     Everything,
+    /// Nothing where there is a sound file, for a computer that will transcribe it. Everything that
+    /// was said where there is none.
+    SoundOnly,
 }
 
 /// The sound of a recording that belongs next to a document.
@@ -125,7 +131,10 @@ pub fn write_out(contents: &Contents, detail: Detail, with_sound: bool) -> Docum
     let find = |id: &str| contents.recordings.iter().find(|it| it.id == id);
     let text = |recording: &Recorded| match (detail, &recording.summary) {
         (Detail::Summaries, Some(summary)) => summary.clone(),
-        (Detail::Summaries, None) | (Detail::Everything, _) => recording.transcript.to_markdown(),
+        (Detail::SoundOnly, _) if with_sound && recording.has_sound => String::new(),
+        (Detail::Summaries, None) | (Detail::Everything | Detail::SoundOnly, _) => {
+            recording.transcript.to_markdown()
+        }
     };
     let title = readable(&contents.body, |id| {
         find(id).map(|recording| (recording.name.as_str(), text(recording)))
@@ -144,7 +153,8 @@ pub fn write_out(contents: &Contents, detail: Detail, with_sound: bool) -> Docum
         };
         if with_sound && recording.has_sound {
             let file = sound_file(&mut sounds, recording).with_extension("wav");
-            lines.push(&format!("<!-- Audio: {file} -->"));
+            let (start, end) = SOUND_COMMENT;
+            lines.push(&format!("{start}{file}{end}"));
             lines.push("");
         }
         text(recording).lines().for_each(|line| lines.push(line));
@@ -154,6 +164,28 @@ pub fn write_out(contents: &Contents, detail: Detail, with_sound: bool) -> Docum
         markdown: lines.finish(),
         sounds,
     }
+}
+
+/// The body of a note that [`write_out`] wrote, with lines for these recordings in place of the
+/// comments that name their files.
+#[must_use]
+#[tracing::instrument(skip_all)]
+pub fn read_in(markdown: &str, sounds: &[SoundFile]) -> String {
+    let (start, end) = SOUND_COMMENT;
+    let named = |line: &str| {
+        let file = line.trim().strip_prefix(start)?.strip_suffix(end)?;
+        let sound = sounds
+            .iter()
+            .find(|it| it.name.with_extension("wav") == file)?;
+        Some(recording_line(&sound.id))
+    };
+    let body: Vec<_> = markdown
+        .lines()
+        // Such a line would take a recording from the note that it belongs to.
+        .filter(|line| recording_id(line).is_none())
+        .map(|line| named(line).unwrap_or_else(|| line.to_owned()))
+        .collect();
+    body.join("\n").trim_matches('\n').to_owned()
 }
 
 /// What the sound file of a recording is called. Adds it if it is not among them yet.
@@ -308,5 +340,37 @@ mod tests {
              <!-- Audio: Recording.wav -->\n\nThree\n\nFour\n\n<!-- Audio: Idea.wav -->\n\nOne\n"
         );
         assert_eq!(document.sounds.len(), 3);
+    }
+
+    #[test]
+    fn a_note_can_be_read_where_it_was_sent() {
+        let body = "# Trip\n\n- [ ] Tickets\n\n![](recording:a)\n\nLater:\n\n![](recording:b)";
+        let mut lost = recorded("c", "", "Only words");
+        lost.has_sound = false;
+        let note = contents(
+            &format!("{body}\n\n![](recording:c)"),
+            vec![recorded("a", "Idea?", "One"), recorded("b", "", ""), lost],
+        );
+        let sent = write_out(&note, Detail::SoundOnly, true);
+        assert!(!sent.markdown.contains("One"));
+        assert_eq!(
+            read_in(&sent.markdown, &sent.sounds),
+            format!("{body}\n\nOnly words")
+        );
+    }
+
+    #[test]
+    fn reading_takes_only_what_came_along() {
+        let sounds = [SoundFile {
+            id: "a".to_owned(),
+            name: FileName::from("Call".to_owned()),
+        }];
+        assert_eq!(
+            read_in(
+                "<!-- Audio: Idea.wav -->\r\n\r\n![](recording:other)\r\nText\r\n",
+                &sounds
+            ),
+            "<!-- Audio: Idea.wav -->\n\nText"
+        );
     }
 }

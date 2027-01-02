@@ -297,13 +297,45 @@ export interface Prompt {
 /**
  * What to write in place of a recording.
  */
-export type Detail = "Summaries" | "Everything";
+export type Detail = "Summaries" | "Everything" | "SoundOnly";
 
 /**
  * Why a note could not be rewritten.
  */
 export type RewriteError = { _tag: "NothingToRewrite" } | { _tag: "NoAnswer" };
 
+
+/**
+ * See `app_core::Tape`. The desktop app uses it in Rust.
+ */
+export class Tape {
+    free(): void;
+    [Symbol.dispose](): void;
+    /**
+     * See `app_core::Tape::duration_ms`.
+     */
+    durationMs(): number;
+    /**
+     * See `app_core::Tape::header`.
+     */
+    header(): Uint8Array;
+    /**
+     * See `app_core::Tape::level`.
+     */
+    level(): number;
+    /**
+     * See `app_core::Tape::new`.
+     */
+    constructor(rate: number);
+    /**
+     * See `app_core::Tape::push`.
+     */
+    push(heard: Float32Array | number[]): Uint8Array;
+    /**
+     * See `app_core::Tape::waveform`.
+     */
+    waveform(): Uint8Array;
+}
 
 /**
  * See `app_core::browse`.
@@ -316,14 +348,9 @@ export function browse(request: Browse): Listing;
 export function compare(checked: Transcript, draft: Transcript): Comparison;
 
 /**
- * See `app_core::audio::encode_wav`. The desktop app writes recordings in Rust.
+ * See `app_core::audio::decode_pcm`.
  */
-export function encodeWav(samples: Float32Array | number[]): Uint8Array;
-
-/**
- * See `app_core::audio::loudness`.
- */
-export function loudness(samples: Float32Array | number[]): number;
+export function decodePcm(data: Uint8Array | number[]): Float32Array;
 
 /**
  * See `app_core::place`.
@@ -341,6 +368,11 @@ export function prompt(style: Style, markdown: string): PromptOutcome;
 export function readAnswer(answer: string): AnswerOutcome;
 
 /**
+ * See `app_core::read_in`.
+ */
+export function readIn(markdown: string, sounds: SoundFile[]): string;
+
+/**
  * Runs once, when the module loads. Panics and logs go to the browser's console.
  */
 export function start(): void;
@@ -351,11 +383,6 @@ export function start(): void;
 export function tidy(markdown: string): string;
 
 /**
- * See `app_core::audio::waveform`.
- */
-export function waveform(levels: Uint8Array | number[]): Uint8Array;
-
-/**
  * See `app_core::write_out`.
  */
 export function writeOut(contents: Contents, detail: Detail, with_sound: boolean): Document;
@@ -364,16 +391,22 @@ export type InitInput = RequestInfo | URL | Response | BufferSource | WebAssembl
 
 export interface InitOutput {
     readonly memory: WebAssembly.Memory;
+    readonly __wbg_tape_free: (a: number, b: number) => void;
     readonly browse: (a: any) => [number, number, number];
     readonly compare: (a: any, b: any) => [number, number, number];
-    readonly encodeWav: (a: number, b: number) => [number, number];
-    readonly loudness: (a: number, b: number) => number;
+    readonly decodePcm: (a: number, b: number) => [number, number];
     readonly place: (a: any) => [number, number, number, number];
     readonly prompt: (a: any, b: number, c: number) => [number, number, number];
     readonly readAnswer: (a: number, b: number) => [number, number, number];
+    readonly readIn: (a: number, b: number, c: number, d: number) => [number, number, number, number];
     readonly start: () => void;
+    readonly tape_durationMs: (a: number) => number;
+    readonly tape_header: (a: number) => [number, number];
+    readonly tape_level: (a: number) => number;
+    readonly tape_new: (a: number) => [number, number, number];
+    readonly tape_push: (a: number, b: number, c: number) => [number, number];
+    readonly tape_waveform: (a: number) => [number, number];
     readonly tidy: (a: number, b: number) => [number, number];
-    readonly waveform: (a: number, b: number) => [number, number];
     readonly writeOut: (a: any, b: any, c: number) => [number, number, number];
     readonly __wbindgen_malloc: (a: number, b: number) => number;
     readonly __wbindgen_realloc: (a: number, b: number, c: number, d: number) => number;
@@ -382,6 +415,7 @@ export interface InitOutput {
     readonly __externref_table_alloc: () => number;
     readonly __wbindgen_externrefs: WebAssembly.Table;
     readonly __externref_table_dealloc: (a: number) => void;
+    readonly __externref_drop_slice: (a: number, b: number) => void;
     readonly __wbindgen_start: () => void;
 }
 

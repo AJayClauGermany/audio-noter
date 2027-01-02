@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 
-import { SAMPLE_RATE } from "../platform/recordings.ts";
+import { newRecording, now } from "../notes/note.ts";
+import { Recordings, SAMPLE_RATE } from "../platform/recordings.ts";
 
 /** The file is not sound, or of a kind that is not supported here. */
 export class UnknownSound extends Schema.TaggedError<
@@ -9,7 +10,7 @@ export class UnknownSound extends Schema.TaggedError<
 >()("UnknownSound", { file: Schema.String }) {}
 
 /** Reads any sound file the web view understands, as one channel at `SAMPLE_RATE`. */
-export const decode = Effect.fn("decode")(function* (file: File) {
+const decode = Effect.fn("decode")(function* (file: File) {
   const sound = yield* Effect.tryPromise({
     // A context converts what it decodes to its own sample rate.
     try: async () =>
@@ -23,4 +24,14 @@ export const decode = Effect.fn("decode")(function* (file: File) {
     }
   }
   return samples;
+});
+
+/** Keeps the sound in a file as a recording with the name of that file. */
+export const readSound = Effect.fn("readSound")(function* (file: File) {
+  const id = crypto.randomUUID();
+  const samples = yield* decode(file);
+  const recording = yield* Recordings.use((recordings) => recordings.save(id, samples));
+  // Some systems take apart letters like "ë" in names of files.
+  const name = file.name.replace(/\.[^.]+$/u, "").normalize("NFC");
+  return newRecording(id, recording, { name, addedAt: now() });
 });

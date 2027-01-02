@@ -10,6 +10,7 @@ export const commands = {
 	compare: (checked: Transcript, draft: Transcript, options?: InvokeOptions) => __TAURI_INVOKE<Comparison>("compare", { checked, draft }, options),
 	place: (contents: Contents_Deserialize, options?: InvokeOptions) => __TAURI_INVOKE<string>("place", { contents }, options),
 	writeOut: (contents: Contents_Deserialize, detail: Detail, withSound: boolean, options?: InvokeOptions) => __TAURI_INVOKE<Document>("write_out", { contents, detail, withSound }, options),
+	readIn: (markdown: string, sounds: SoundFile[], options?: InvokeOptions) => __TAURI_INVOKE<string>("read_in", { markdown, sounds }, options),
 	tidy: (markdown: string, options?: InvokeOptions) => __TAURI_INVOKE<string>("tidy", { markdown }, options),
 	prompt: (style: Style, markdown: string, options?: InvokeOptions) => typedError<Prompt, RewriteError>(__TAURI_INVOKE("prompt", { style, markdown }, options)),
 	readAnswer: (answer: string, options?: InvokeOptions) => typedError<string, RewriteError>(__TAURI_INVOKE("read_answer", { answer }, options)),
@@ -17,6 +18,7 @@ export const commands = {
 	recordingStop: (options?: InvokeOptions) => typedError<Finished_Serialize, MicrophoneError>(__TAURI_INVOKE("recording_stop", undefined, options)),
 	recordingSave: (request: InvokeArgs, options?: InvokeOptions) => typedError<Recording, RecordingError>(__TAURI_INVOKE("recording_save", Array.isArray(request) ? new Uint8Array(request) : request, options)),
 	recordingLoad: (id: RecordingId, options?: InvokeOptions) => typedError<unknown, RecordingError>(__TAURI_INVOKE("recording_load", { id }, options)),
+	recordingRecover: (id: RecordingId, options?: InvokeOptions) => typedError<Recording, RecordingError>(__TAURI_INVOKE("recording_recover", { id }, options)),
 	recordingRemove: (id: RecordingId, options?: InvokeOptions) => typedError<null, RecordingError>(__TAURI_INVOKE("recording_remove", { id }, options)),
 	export: (document: Document, options?: InvokeOptions) => typedError<string, ExportError>(__TAURI_INVOKE("export", { document }, options)),
 	transcribe: (id: RecordingId, model: Model, options?: InvokeOptions) => typedError<Transcript, TranscribeError>(__TAURI_INVOKE("transcribe", { id, model }, options)),
@@ -131,7 +133,12 @@ export type Detail =
 /**  Its summary, or everything that was said if it has none. */
 "Summaries" | 
 /**  Everything that was said. */
-"Everything";
+"Everything" | 
+/**
+ *  Nothing where there is a sound file, for a computer that will transcribe it. Everything that
+ *  was said where there is none.
+ */
+"SoundOnly";
 
 /**  A note that can be read without this app. */
 export type Document = {

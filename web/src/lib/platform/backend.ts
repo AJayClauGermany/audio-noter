@@ -10,6 +10,7 @@ import type {
   Listing,
   Prompt,
   RewriteError,
+  SoundFile,
   Style,
   Transcript,
 } from "./web/wasm/app_wasm.js";
@@ -45,6 +46,8 @@ export class Backend extends Context.Service<
       detail: Detail,
       withSound: boolean,
     ) => Effect.Effect<Document>;
+    /** Finds where recordings belong in a text that `writeOut` wrote with their sound. */
+    readonly readIn: (markdown: string, sounds: SoundFile[]) => Effect.Effect<string>;
     /** Removes sounds like "um" and repeated words, without a language model. */
     readonly tidy: (markdown: string) => Effect.Effect<string>;
     /** What to ask a language model. */

@@ -1,8 +1,8 @@
 //! Commands callable from the frontend. Keep them to one line that delegates to `app-core`.
 
 use app_core::{
-    Browse, Comparison, Contents, Detail, Document, Listing, Prompt, RewriteError, Style,
-    Transcript,
+    Browse, Comparison, Contents, Detail, Document, Listing, Prompt, RewriteError, SoundFile,
+    Style, Transcript,
 };
 
 #[tauri::command]
@@ -26,6 +26,12 @@ pub(crate) fn place(contents: Contents) -> String {
 #[expect(clippy::needless_pass_by_value, reason = "Tauri passes values")]
 pub(crate) fn write_out(contents: Contents, detail: Detail, with_sound: bool) -> Document {
     app_core::write_out(&contents, detail, with_sound)
+}
+
+#[tauri::command]
+#[expect(clippy::needless_pass_by_value, reason = "Tauri passes values")]
+pub(crate) fn read_in(markdown: &str, sounds: Vec<SoundFile>) -> String {
+    app_core::read_in(markdown, &sounds)
 }
 
 #[tauri::command]

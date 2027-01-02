@@ -2,7 +2,7 @@
 <script lang="ts">
   import { getApp } from "../app.svelte.ts";
   import SettingsDialog from "../settings/SettingsDialog.svelte";
-  import { PanelLeft, SquarePen, Trash } from "../ui/icons.ts";
+  import { FileInput, PanelLeft, SquarePen, Trash } from "../ui/icons.ts";
 
   interface Props {
     /** All notes if null. */
@@ -10,16 +10,24 @@
     readonly onchoose: (folder: string | null) => void;
     readonly onaddfolder: () => void;
     readonly onwrite: () => void;
+    readonly onbringin: (files: readonly File[]) => void;
   }
 
-  const { folder, onchoose, onaddfolder, onwrite }: Props = $props();
+  const { folder, onchoose, onaddfolder, onwrite, onbringin }: Props = $props();
 
   const { library, settings } = getApp();
 
   let deletingFolder = $state.raw<HTMLDialogElement>();
+  let picker = $state.raw<HTMLInputElement>();
 
   const { hasSidebar } = $derived(settings.choices);
   const inFolder = $derived(library.notes.filter((it) => it.folder === folder).length);
+
+  function bringIn({ currentTarget }: { readonly currentTarget: HTMLInputElement }) {
+    onbringin([...(currentTarget.files ?? [])]);
+    // So that the same files can be chosen again.
+    currentTarget.value = "";
+  }
 
   /** The options of a `select` are texts, and a folder can have any name. */
   const FOLDER = "folder:";
@@ -73,6 +81,24 @@
     </button>
   {/if}
   <SettingsDialog />
+  <button
+    type="button"
+    class="icon-button"
+    aria-label="Bring in files"
+    title="Bring in notes and recordings from files"
+    onclick={() => picker?.click()}
+  >
+    <FileInput />
+  </button>
+  <input
+    bind:this={picker}
+    type="file"
+    accept="audio/*,.md,.txt"
+    multiple
+    hidden
+    aria-label="Notes and recordings"
+    onchange={bringIn}
+  />
   <button
     type="button"
     class="icon-button"

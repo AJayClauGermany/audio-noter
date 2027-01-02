@@ -97,6 +97,14 @@ pub(crate) async fn recording_load(
 }
 
 #[tauri::command]
+pub(crate) async fn recording_recover(
+    voice: State<'_, AppVoice>,
+    id: RecordingId,
+) -> Result<Recording, RecordingError> {
+    run(&voice, move |voice| voice.recover(&id)).await
+}
+
+#[tauri::command]
 pub(crate) async fn recording_remove(
     voice: State<'_, AppVoice>,
     id: RecordingId,

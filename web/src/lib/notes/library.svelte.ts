@@ -1,70 +1,15 @@
-import { Effect, Option, Schema } from "effect";
-import { KeyValueStore } from "effect/persistence";
+import { Effect } from "effect";
+import type { KeyValueStore } from "effect/persistence";
 
 import { Backend } from "../platform/backend.ts";
 import { Recordings } from "../platform/recordings.ts";
 import type { AppRuntime } from "../runtime.ts";
-import {
-  idsIn,
-  isInText,
-  markerOf,
-  withoutRecording,
-  withRecording,
-  withTextBelow,
-} from "./marker.ts";
-import { contentsOf, newNote, type Note, type NoteRecording, NoteSchema, now } from "./note.ts";
-
-const PREFIX = "note:";
-
-const FOLDERS = "folders";
+import { isInText, markerOf, withoutRecording, withRecording, withTextBelow } from "./marker.ts";
+import { contentsOf, newNote, type Note, type NoteRecording, now } from "./note.ts";
+import { FOLDERS, loadFolders, loadNotes, openFolders, openStore } from "./stored.ts";
 
 /** How long to wait for more typing before a note is written to disk. */
 const SAVE_DELAY = "400 millis";
-
-const openStore = Effect.map(KeyValueStore.KeyValueStore, (store) =>
-  KeyValueStore.toSchemaStore(KeyValueStore.prefix(store, PREFIX), NoteSchema),
-);
-
-const openFolders = Effect.map(KeyValueStore.KeyValueStore, (store) =>
-  KeyValueStore.toSchemaStore(store, Schema.Array(Schema.String)),
-);
-
-const loadFolders = Effect.flatMap(openFolders, (store) => store.get(FOLDERS)).pipe(
-  Effect.map(Option.getOrElse((): readonly string[] => [])),
-);
-
-/** Gives recordings their place in the text, and removes places of recordings that never ended. */
-const tidyUp = Effect.fn("tidyUp")(function* (note: Note) {
-  const isOld = note.recordingsAre === "Above" && note.recordings.length > 0;
-  const placed = isOld
-    ? yield* Backend.use((backend) => backend.place(contentsOf(note)))
-    : note.body;
-  const lost = idsIn(placed).filter((id) => note.recordings.every((it) => it.id !== id));
-  const body = lost.reduce((text, id) => withoutRecording(text, id), placed);
-  return { ...note, body, recordingsAre: "InText" } satisfies Note;
-});
-
-const loadNotes = Effect.gen(function* () {
-  const all = yield* KeyValueStore.KeyValueStore;
-  const store = yield* openStore;
-  const ids = (yield* all.keys)
-    .filter((key) => key.startsWith(PREFIX))
-    .map((key) => key.slice(PREFIX.length));
-  const notes = yield* Effect.forEach(
-    ids,
-    (id) =>
-      // One note that cannot be read must not hide the others. It stays where it is.
-      store.get(id).pipe(
-        Effect.map(Option.getOrUndefined),
-        Effect.flatMap((note) => (note === undefined ? Effect.undefined : tidyUp(note))),
-        Effect.catch((error) =>
-          Effect.logError("A note could not be read", error).pipe(Effect.as(undefined)),
-        ),
-      ),
-    { concurrency: 8 },
-  );
-  return notes.filter((note) => note !== undefined);
-});
 
 /** The place in a note where someone is writing. */
 interface Cursor {
@@ -125,6 +70,13 @@ export class Library {
     this.notes = [note, ...this.notes];
     this.#saveSoon(note.id);
     return note;
+  }
+
+  /** Adds a note that was written elsewhere. */
+  add(folder: string | null, content: Pick<Note, "body" | "recordings">) {
+    const { id } = this.create(folder);
+    this.update(id, () => content);
+    return id;
   }
 
   /** Changes a note, if it still exists. */
