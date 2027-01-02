@@ -25,12 +25,18 @@ adb install target/Audio-Noter-Android.apk
 adb logcat -c
 adb shell am start -W -n "$app/.MainActivity"
 sleep 8; shot start
-adb logcat -d | grep -E "Rust|AndroidRuntime|DEBUG  |libc  |audio_noter|chromium" | grep -v nativeloader | head -80 | cut -c1-400
-adb shell dumpsys activity activities | grep -E "topResumed|audio_noter" | head
 press Record; sleep 4; shot permission
 press "While using the app"; sleep 6; shot recording
 press Stop; sleep 4; shot stopped
-adb shell run-as "$app" ls -R . 2>&1 | head
-adb shell pidof "$app" && echo "still running"
-adb logcat -d -b crash | tail -60
-adb logcat -d | grep -vE "nativeloader|InitDefault|uiautomator|UiAutomation|app_process" | grep -E "Rust|AndroidRuntime|DEBUG  |libc  |audio_noter|chromium|Tauri|cr_|wry|aaudio|AAudio" | head -150 | cut -c1-400 | tee try/log.txt
+texts() {
+  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+  adb exec-out cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u
+}
+echo "=== after Stop"; texts
+adb shell am force-stop "$app"
+adb shell am start -W -n "$app/.MainActivity"
+sleep 6
+echo "=== after a restart"; texts | tee try/texts.txt; shot restarted
+adb logcat -d -b crash
+adb logcat -d | grep -E "RustStdoutStderr|aaudio|AAudio" | grep -vE "s_gl|chromium|variations" | tail -40 | cut -c1-300
+adb shell pidof "$app" && grep -q "Has recordings" try/texts.txt
