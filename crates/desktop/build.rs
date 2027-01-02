@@ -9,18 +9,23 @@ use std::{
 fn main() -> io::Result<()> {
     tauri_build::build();
     match env::var("CARGO_CFG_TARGET_OS").as_deref() {
-        Ok("android") => provide_pthread(),
+        Ok("android") => provide_cpp(),
         Ok("macos") => provide_version_check(),
         _ => Ok(()),
     }
 }
 
-/// The speech library asks for `pthread`, which is a part of the C library on Android. An empty
-/// library of that name satisfies the linker.
-fn provide_pthread() -> io::Result<()> {
+/// The speech library is C++, whose standard library Android does not have, so it becomes a part of
+/// the app. It also asks for `pthread`, which is in the C library there: an empty library of that
+/// name satisfies the linker.
+fn provide_cpp() -> io::Result<()> {
     let folder = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
     fs::write(folder.join("libpthread.a"), "!<arch>\n")?;
     println!("cargo::rustc-link-search=native={}", folder.display());
+    println!("cargo::rustc-link-arg=-lc++_static");
+    println!("cargo::rustc-link-arg=-lc++abi");
+    // Otherwise the app is built even if something is missing, and ends as soon as it starts.
+    println!("cargo::rustc-link-arg=-Wl,-z,defs");
     Ok(())
 }
 

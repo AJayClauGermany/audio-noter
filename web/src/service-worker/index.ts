@@ -10,15 +10,24 @@ const SHELL = new URL(scope).pathname;
 const files = new Set(
   [...immutable, ...assets].map(({ path }) => new URL(path.replace(/^\//u, ""), scope).pathname),
 );
+/** Runs speech models. Only kept once someone uses it, because it is larger than everything else. */
+const isLarge = (path: string) => path.includes("ort-wasm");
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...files])));
+  event.waitUntil(
+    caches
+      .open(CACHE)
+      .then((cache) => cache.addAll([SHELL, ...[...files].filter((path) => !isLarge(path))])),
+  );
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const outdated = (await caches.keys()).filter((key) => key !== CACHE);
+      // Speech models have a cache of their own.
+      const outdated = (await caches.keys()).filter(
+        (key) => key.startsWith("app-") && key !== CACHE,
+      );
       await Promise.all(outdated.map((key) => caches.delete(key)));
       await self.clients.claim();
     })(),
@@ -41,7 +50,15 @@ self.addEventListener("fetch", (event) => {
 
 async function fromCache(path: string, request: Request) {
   const cache = await caches.open(CACHE);
-  return (await cache.match(path)) ?? fetch(request);
+  const kept = await cache.match(path);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const response = await fetch(request);
+  if (response.ok && isLarge(path)) {
+    await cache.put(path, response.clone());
+  }
+  return response;
 }
 
 self.addEventListener("notificationclick", (event) => {

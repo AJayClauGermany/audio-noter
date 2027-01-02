@@ -15,10 +15,10 @@
 
   const { noteId, recording, onreview }: Props = $props();
 
-  const { pipeline, settings } = getApp();
+  const { pipeline } = getApp();
 
   const progress = $derived(pipeline.progress.get(recording.id));
-  const status = $derived(describe(recording, progress, settings.models.length > 0));
+  const status = $derived(describe(recording, progress));
 </script>
 
 <p class="text-muted-foreground flex flex-wrap items-center gap-x-1.5 text-xs">

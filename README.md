@@ -10,7 +10,37 @@ Say it, find it later. Press one button and speak: the words appear while you sa
 - **Yours to take along.** Export a note as Markdown, with summaries or every word, and with the sound files if you want them.
 - **Rewriting, if you want it.** Tidy up without any model, or let a language model on your computer summarise a note, or make it more formal, more casual, structured, or a list of tasks. This needs [Ollama](https://ollama.com) or another server that speaks OpenAI's protocol, set up in the settings.
 
-The first start offers to download the speech models, 1.3 GB. The web app records, plays, edits and searches, but cannot transcribe: browsers cannot run these models.
+- **With you on the phone.** Record in the web app, also without a connection, and send the note to your computer to have it transcribed.
+
+## Install
+
+Every change to this app is released at once. These links always lead to the latest version, and [Releases](https://github.com/AJayClauGermany/audio-noter/releases) has the earlier ones.
+
+| For                     | Download                                                                                                                                       |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Mac with Apple silicon  | [Disk image](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-macOS-Apple-Silicon.dmg)                      |
+| Linux, any distribution | [AppImage](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.AppImage)                          |
+| Debian and Ubuntu       | [.deb](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.deb)                                   |
+| Fedora                  | [.rpm](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.rpm)                                   |
+| iPhone and browsers     | [Web app](https://ajayclaugermany.github.io/audio-noter/)                                                                                      |
+| Android 8 and later     | [.apk](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Android.apk), to try out. The web app works as well |
+
+The first start of the desktop app offers to download the speech models, 1.3 GB.
+
+- **Mac.** Drag the app to Applications. Apple does not know who made it, so the first time, macOS refuses to open it. Then go to System Settings → Privacy & Security, and press "Open Anyway". After an update, it may ask for the microphone again.
+- **Linux.** Make the AppImage executable, with `chmod +x`. The speech models need a processor from about 2013 or later.
+- **Android.** Open the file on the phone, and allow your browser to install apps.
+
+### Record on an iPhone
+
+1. Open the [web app](https://ajayclaugermany.github.io/audio-noter/) in Safari, press Share, and then "Add to Home Screen". Open it from there: notes are kept apart from those in Safari, and Safari deletes those of websites that you do not visit for a week.
+2. Press the red button and speak. Keep the app open, because an iPhone stops the microphone when it is locked or another app is in front. If that happens, everything until then is kept.
+3. Press Send in the note, and choose AirDrop and your Mac.
+4. On the Mac, press "Bring in files" above the list, and choose the text and the sound in Downloads. The app transcribes them. This also works with voice memos and any other sound file.
+
+If you want to read your words on the phone as well, download a small speech model in the settings. Whisper Base (80 MB) makes more mistakes than the desktop app, and Whisper Tiny (44 MB) many more.
+
+## The repository
 
 ```text
 crates/core      application logic: comparing, searching, tidying, exporting
@@ -67,4 +97,11 @@ What it does not cover: an agent can read most other files in your home folder, 
 
 `tauri-specta` and `specta` are release candidates, so their versions are pinned exactly.
 
-Releases are prepared but switched off: see [the draft workflow](.github/drafts/release.yml).
+## Releases
+
+Every merge into `main` is a release, see [release.yml](.github/workflows/release.yml). The last number of the version goes up by itself. To raise another one, change `version` in [Cargo.toml](Cargo.toml).
+
+Some things need settings of the repository:
+
+- **The web app** needs Settings → Pages → Source: "GitHub Actions".
+- **Android** only updates an app that was signed with the same key. Without one, each release has to be installed anew, which deletes the notes. [`scripts/android.sh`](scripts/android.sh) says which secrets hold it.

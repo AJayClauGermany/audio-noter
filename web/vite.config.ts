@@ -37,6 +37,9 @@ export default defineConfig({
     // The tests run in a browser already. Without this, it takes the browser's conditions away.
     svelteTesting({ resolveBrowser: false }),
   ],
+  // Half the size, and without the graphics card, which the app does not use.
+  resolve: { alias: { "onnxruntime-web/webgpu": "onnxruntime-web/wasm" } },
+  worker: { format: "es" },
   // Tauri expects this exact port, see `devUrl` in `crates/desktop/tauri.conf.json`.
   server: {
     port: 5173,

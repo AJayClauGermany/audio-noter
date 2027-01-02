@@ -64,6 +64,34 @@ pub struct Comparison {
 }
 
 impl Transcript {
+    /// Joins what a model returned in parts of words. A space begins the next word, and can be a part
+    /// of its own: "at", " ", "8".
+    #[must_use]
+    pub fn from_parts(parts: impl IntoIterator<Item = Word>) -> Self {
+        let mut words: Vec<Word> = Vec::new();
+        let mut begins_word = true;
+        for part in parts {
+            begins_word |= part.text.starts_with(char::is_whitespace);
+            let ends_word = part.text.ends_with(char::is_whitespace);
+            let text = part.text.trim();
+            if text.is_empty() {
+                continue;
+            }
+            match words.last_mut() {
+                Some(word) if !begins_word => {
+                    word.text.push_str(text);
+                    word.end_ms = part.end_ms;
+                }
+                Some(_) | None => words.push(Word {
+                    text: text.to_owned(),
+                    ..part
+                }),
+            }
+            begins_word = ends_word;
+        }
+        Self { words }
+    }
+
     /// A transcript of text whose timing is not known.
     #[must_use]
     pub fn untimed(text: &str) -> Self {
@@ -337,6 +365,32 @@ mod tests {
         assert_eq!(
             transcript.to_markdown(),
             "One thing. Another.\n\n\\*Done\\*"
+        );
+    }
+
+    #[test]
+    fn joins_parts_of_words() {
+        let parts = [
+            (" fe", 0, 80),
+            ("llow", 80, 160),
+            (" at", 160, 200),
+            (" ", 240, 240),
+            ("8", 240, 400),
+            (".", 400, 410),
+        ];
+        let transcript = Transcript::from_parts(parts.map(|(text, start_ms, end_ms)| Word {
+            text: text.to_owned(),
+            start_ms,
+            end_ms,
+        }));
+        let words: Vec<_> = transcript
+            .words
+            .iter()
+            .map(|word| (word.text.as_str(), word.start_ms, word.end_ms))
+            .collect();
+        assert_eq!(
+            words,
+            [("fellow", 0, 160), ("at", 160, 200), ("8.", 240, 410)]
         );
     }
 }

@@ -27,8 +27,8 @@ An app for spoken notes: Rust core, Tauri desktop shell and Svelte frontend. The
 | `Notifications` | Notification API          | System notifications               |
 | `Recorder`      | Web Audio                 | `app-voice`                        |
 | `Recordings`    | The website's own files   | `app-voice`, in the data directory |
-| `Transcriber`   | No models                 | `app-voice`                        |
-| `Exporter`      | Downloads                 | `app-voice`, in the downloads      |
+| `Transcriber`   | Whisper, in a worker      | `app-voice`                        |
+| `Exporter`      | Downloads, and sharing    | `app-voice`, in the downloads      |
 | `Places`        | Unknown                   | Paths, and the file manager        |
 
 Everything else, including components, uses these services. Never check for Tauri.
@@ -110,6 +110,15 @@ cargo run --release -p app-voice --example transcribe -- <folder-with-models> sp
 
 - `?mock=voice` has a microphone and models that always hear the same, for the frontend and its tests. `voice.ts` in the mocks lists the others.
 - Building `app-voice` compiles C++, which takes minutes the first time. `cargo lint` and `cargo nextest run` leave it out, `cargo lint-all` does not.
+
+## Phones
+
+An iPhone ends web apps whenever it likes, and stops the microphone when it is locked.
+
+- `platform/web/sound-file.ts` writes sound to disk while it arrives. Never keep a recording only in memory.
+- When the app opens, `notes/stored.ts` looks for recordings that broke off.
+- The models for browsers are in `platform/web/models.ts`. Their worker may fetch nothing that was not downloaded before.
+- `crates/desktop` is also the Android app. `scripts/android.sh` builds it, and needs the Android SDK.
 
 ## Changing SQL
 
@@ -196,6 +205,10 @@ To look closer:
 | What is slow in the desktop app? | `pnpm --filter desktop exec tauri build --no-bundle -- --profile profiling`, then `samply record target/profiling/app-desktop` |
 
 [samply](https://github.com/mstange/samply) opens the result in the Firefox Profiler.
+
+## Releases
+
+Every merge into `main` is a release, see [GEN-008](docs/decisions/GEN-008-every-merge-is-a-release.md). `scripts/version.sh` says which version comes next. The names of the files are in README.md and `.github/release-notes.md` as well, so change them everywhere. The web app keeps people's notes under its address: another address loses them.
 
 ## What browsers cannot do
 

@@ -6,7 +6,7 @@ Ideas come when the phone is at hand and the computer is not. An Android app can
 
 ## What Changes
 
-- Each release has `Audio-Noter-Android.apk`, for phones with a 64-bit ARM processor and Android 7 or later.
+- Each release has `Audio-Noter-Android.apk`, for phones with a 64-bit ARM processor and Android 8 or later.
 - It is the same app as on the desktop: it records, keeps notes, and can download the speech models and transcribe on the phone.
 
 ## Left out

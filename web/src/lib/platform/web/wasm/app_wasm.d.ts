@@ -348,9 +348,24 @@ export function browse(request: Browse): Listing;
 export function compare(checked: Transcript, draft: Transcript): Comparison;
 
 /**
+ * See `app_core::audio::cut`.
+ */
+export function cut(samples: Float32Array | number[], most: number): number;
+
+/**
  * See `app_core::audio::decode_pcm`.
  */
 export function decodePcm(data: Uint8Array | number[]): Float32Array;
+
+/**
+ * See `app_core::audio::is_silent`.
+ */
+export function isSilent(samples: Float32Array | number[]): boolean;
+
+/**
+ * See `app_core::Transcript::from_parts`.
+ */
+export function joinParts(parts: Transcript): Transcript;
 
 /**
  * See `app_core::place`.
@@ -394,7 +409,10 @@ export interface InitOutput {
     readonly __wbg_tape_free: (a: number, b: number) => void;
     readonly browse: (a: any) => [number, number, number];
     readonly compare: (a: any, b: any) => [number, number, number];
+    readonly cut: (a: number, b: number, c: number) => number;
     readonly decodePcm: (a: number, b: number) => [number, number];
+    readonly isSilent: (a: number, b: number) => number;
+    readonly joinParts: (a: any) => [number, number, number];
     readonly place: (a: any) => [number, number, number, number];
     readonly prompt: (a: any, b: number, c: number) => [number, number, number];
     readonly readAnswer: (a: number, b: number) => [number, number, number];

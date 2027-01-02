@@ -92,3 +92,17 @@ test("says where everything is, and why a folder cannot be opened", async () => 
   );
   expect((await settings.findByRole("alert")).textContent).toContain("There is no file manager.");
 });
+
+test("offers no model in a browser, and uses the one that someone downloads", async () => {
+  open("voice-small");
+  const settings = await openSettings();
+  expect(screen.queryByRole("region", { name: "Get speech models" })).toBeNull();
+  await userEvent.click(settings.getByText("Choose models yourself"));
+  await userEvent.click(settings.getByRole("button", { name: "Download Whisper Tiny" }));
+  await settings.findByText("Whisper Tiny writes everything down when you stop.");
+
+  await press("Close settings");
+  await record();
+  await press("Stop");
+  expect(await screen.findByText("Checked")).toBeTruthy();
+});

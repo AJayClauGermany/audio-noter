@@ -9,6 +9,12 @@ const WAVEFORM_BARS: usize = 160;
 /// Everything quieter than this counts as silence, in decibels below the loudest possible sound.
 const SILENCE_DECIBELS: f32 = 60.0;
 
+/// The [`loudness`] below which nobody can be heard.
+const SILENT: u8 = 10;
+
+/// Samples in a fifth of a second, which is about the pause between two words.
+const MOMENT: usize = 3_200;
+
 /// Length of the header that [`wav_header`] writes.
 pub const WAV_HEADER_LENGTH: u32 = 44;
 
@@ -112,6 +118,37 @@ pub fn loudness(samples: &[f32]) -> u8 {
     percent
 }
 
+/// Whether nobody can have spoken here. Some models invent words for silence.
+#[must_use]
+pub fn is_silent(samples: &[f32]) -> bool {
+    loudness(samples) < SILENT
+}
+
+/// Where a part of a recording should end that has at most this many samples: at the quietest
+/// moment of its last third, so that no word is cut in two. At the end if everything fits.
+#[must_use]
+pub fn cut(samples: &[f32], most: usize) -> usize {
+    if samples.len() <= most {
+        return samples.len();
+    }
+    let earliest = most.saturating_sub(most.div_euclid(3));
+    let energy = |moment: &[f32]| moment.iter().fold(0.0_f32, |sum, s| s.mul_add(*s, sum));
+    samples
+        .get(earliest..most)
+        .unwrap_or_default()
+        .as_chunks::<MOMENT>()
+        .0
+        .iter()
+        .enumerate()
+        .min_by(|(_, a), (_, b)| energy(*a).total_cmp(&energy(*b)))
+        .map_or(most, |(index, _)| {
+            index
+                .saturating_mul(MOMENT)
+                .saturating_add(MOMENT / 2)
+                .saturating_add(earliest)
+        })
+}
+
 /// Reduces the loudness of each moment to the few bars that fit on a screen, keeping the loudest.
 #[must_use]
 pub fn waveform(levels: &[u8]) -> Vec<u8> {
@@ -165,6 +202,28 @@ mod tests {
         assert_eq!(loudness(&[0.0001; 480]), 0);
         assert_eq!(loudness(&[0.0316; 480]), 50);
         assert_eq!(loudness(&[-1.0; 480]), 100);
+    }
+
+    #[test]
+    fn cuts_where_nobody_speaks() {
+        let speech = |samples: usize| (0..samples).map(|_| 0.5);
+        let second = 16_000;
+        let samples: Vec<f32> = speech(25 * second)
+            .chain((0..second).map(|_| 0.001))
+            .chain(speech(10 * second))
+            .collect();
+        let end = cut(&samples, 30 * second);
+        assert!((25 * second..26 * second).contains(&end));
+        // Silence at the beginning would make the part needlessly short.
+        assert!(cut(&samples[24 * second..], 9 * second) >= 6 * second);
+        assert_eq!(cut(&samples[..second], second), second);
+        assert_eq!(cut(&[0.0; 5], 3), 3);
+    }
+
+    #[test]
+    fn hears_whether_someone_speaks() {
+        assert!(is_silent(&[0.001; 480]));
+        assert!(!is_silent(&[0.01; 480]));
     }
 
     #[test]

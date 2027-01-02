@@ -4,8 +4,12 @@ import { Effect, Layer } from "effect";
 import { call, compute } from "../command.ts";
 import { type MicrophoneError, Recorder } from "../recorder.ts";
 import { Recordings } from "../recordings.ts";
-import { Transcriber } from "../transcriber.ts";
+import { type Model, Transcriber } from "../transcriber.ts";
 import { commands } from "./bindings.ts";
+
+/** Null for the small models of browsers, which are of no use here. */
+const known = (model: Model | null) =>
+  model === "WhisperBase" || model === "WhisperTiny" ? null : model;
 
 /** Android asks the person only if the web view wants the microphone, and then lets Rust use it too. */
 const askOnAndroid = Effect.tryPromise({
@@ -25,7 +29,9 @@ const TauriRecorder = Layer.succeed(Recorder, {
   start: ({ id, liveModel, onHeard }) =>
     askOnAndroid.pipe(
       Effect.andThen(
-        call("recorder.start", () => commands.recordingStart(id, liveModel, new Channel(onHeard))),
+        call("recorder.start", () =>
+          commands.recordingStart(id, known(liveModel), new Channel(onHeard)),
+        ),
       ),
       Effect.asVoid,
     ),
@@ -59,13 +65,26 @@ const TauriRecordings = Layer.succeed(Recordings, {
 /** Runs speech models through `app-voice`. */
 const TauriTranscriber = Layer.succeed(Transcriber, {
   models: compute("transcriber.models", () => commands.models()),
-  download: (model, onProgress) =>
-    call("transcriber.download", () => commands.modelDownload(model, new Channel(onProgress))).pipe(
-      Effect.asVoid,
-    ),
-  remove: (model) =>
-    call("transcriber.remove", () => commands.modelRemove(model)).pipe(Effect.asVoid),
-  transcribe: (id, model) => call("transcriber.transcribe", () => commands.transcribe(id, model)),
+  download: (model, onProgress) => {
+    const ours = known(model);
+    return ours === null
+      ? Effect.fail({ _tag: "DownloadFailed", message: "This model is for browsers." })
+      : call("transcriber.download", () =>
+          commands.modelDownload(ours, new Channel(onProgress)),
+        ).pipe(Effect.asVoid);
+  },
+  remove: (model) => {
+    const ours = known(model);
+    return ours === null
+      ? Effect.void
+      : call("transcriber.remove", () => commands.modelRemove(ours)).pipe(Effect.asVoid);
+  },
+  transcribe: (id, model) => {
+    const ours = known(model);
+    return ours === null
+      ? Effect.fail({ _tag: "ModelMissing" })
+      : call("transcriber.transcribe", () => commands.transcribe(id, ours));
+  },
 });
 
 export const TauriVoice = Layer.mergeAll(TauriRecorder, TauriRecordings, TauriTranscriber);

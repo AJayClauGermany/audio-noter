@@ -42,8 +42,8 @@
           Finishing…
         {:else if current._tag === "Recording" && current.isLive}
           Listening…
-        {:else if settings.models.length === 0}
-          Recording. Transcribing needs the desktop app.
+        {:else if settings.installed("Checking") === null}
+          Recording. Without a speech model, only the sound is kept.
         {:else}
           Recording. The text follows when you stop.
         {/if}

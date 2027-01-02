@@ -15,4 +15,4 @@
 
 ## 3. Explain
 
-- [ ] 3.1 README.md says how to put the app on a phone, and how to get recordings to the computer
+- [x] 3.1 README.md says how to put the app on a phone, and how to get recordings to the computer

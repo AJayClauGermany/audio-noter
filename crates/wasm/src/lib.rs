@@ -91,6 +91,26 @@ pub fn decode_pcm(data: &[u8]) -> Vec<f32> {
     audio::decode_pcm(data)
 }
 
+/// See `app_core::audio::cut`.
+#[wasm_bindgen]
+#[must_use]
+pub fn cut(samples: &[f32], most: usize) -> usize {
+    audio::cut(samples, most)
+}
+
+/// See `app_core::audio::is_silent`.
+#[wasm_bindgen(js_name = isSilent)]
+#[must_use]
+pub fn is_silent(samples: &[f32]) -> bool {
+    audio::is_silent(samples)
+}
+
+/// See `app_core::Transcript::from_parts`.
+#[wasm_bindgen(js_name = joinParts)]
+pub fn join_parts(parts: &Ts<Transcript>) -> Result<Ts<Transcript>, JsError> {
+    Ok(Transcript::from_parts(parts.to_rust()?.words).into_ts()?)
+}
+
 /// See `app_core::Tape`. The desktop app uses it in Rust.
 #[wasm_bindgen]
 #[derive(Debug)]

@@ -12,7 +12,14 @@ import type { AppRuntime } from "../runtime.ts";
 
 const KEY = "settings";
 
-const ModelName = Schema.Literals(["ParakeetUnified", "NemotronStreaming", "CohereNano", "Cohere"]);
+const ModelName = Schema.Literals([
+  "ParakeetUnified",
+  "NemotronStreaming",
+  "CohereNano",
+  "Cohere",
+  "WhisperBase",
+  "WhisperTiny",
+]);
 
 const ChoicesSchema = Schema.Struct({
   /** Which model writes along, if it is installed. */
@@ -64,7 +71,7 @@ type Download =
 /** What the person chose, and which speech models are there. */
 export class Settings {
   choices = $state.raw<Choices>(DEFAULTS);
-  /** Empty where speech cannot be transcribed. */
+  /** Empty until they are known. */
   models = $state.raw<readonly ModelInfo[]>([]);
   downloads = $state.raw<Partial<Record<Model, Download>>>({});
 
@@ -117,10 +124,11 @@ export class Settings {
     );
   }
 
-  /** Whether the person left the choice of speech models to the app. */
+  /** Whether there is a better choice. Browsers only have models that someone has to want. */
   get isRecommended() {
     const { Live, Checking } = this.choices;
-    return Live === DEFAULTS.Live && Checking === DEFAULTS.Checking;
+    const isUsed = Live === DEFAULTS.Live && Checking === DEFAULTS.Checking;
+    return isUsed || !this.models.some(({ model }) => model === DEFAULTS.Checking);
   }
 
   async useRecommended() {
@@ -158,6 +166,21 @@ export class Settings {
       ),
     );
     await this.#findModels();
+    await this.#useIfNothingElse(model);
+  }
+
+  /** Chooses a model that was just downloaded, if the choice so far cannot be used on this device. */
+  async #useIfNothingElse(model: Model) {
+    const info = this.models.find((it) => it.model === model);
+    const chosen = this.choices.Checking;
+    if (
+      info?.isInstalled === true &&
+      info.purposes.includes("Checking") &&
+      chosen !== null &&
+      !this.models.some((it) => it.model === chosen)
+    ) {
+      await this.change({ Checking: model });
+    }
   }
 
   async remove(model: Model) {

@@ -15,19 +15,13 @@ const describeProgress = (progress: Progress, { transcription }: NoteRecording) 
 };
 
 /** How far the text of a recording can be trusted, or what is happening to it. */
-export const describe = (
-  recording: NoteRecording,
-  progress: Progress | undefined,
-  canTranscribe: boolean,
-) => {
+export const describe = (recording: NoteRecording, progress: Progress | undefined) => {
   if (progress !== undefined) {
     return describeProgress(progress, recording);
   }
   switch (recording.transcription._tag) {
     case "None":
-      return canTranscribe
-        ? "Not transcribed. Download a speech model in the settings."
-        : "Transcribing needs the desktop app.";
+      return "Not transcribed. Download a speech model in the settings.";
     case "Draft":
       return "Written down live, not checked";
     case "Checked": {

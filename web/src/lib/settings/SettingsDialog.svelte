@@ -34,33 +34,27 @@
       </button>
     </header>
 
-    {#if settings.models.length === 0}
-      <p class="text-muted-foreground text-sm">
-        Transcribing needs the desktop app. Browsers cannot run the speech models.
-      </p>
-    {:else}
-      <SpeechModels />
+    <SpeechModels />
 
-      <label class="grid min-w-0 gap-1.5">
-        <span class="font-medium">What new recordings show</span>
-        <select
-          class="field w-full min-w-0"
-          value={settings.choices.afterRecording}
-          onchange={({ currentTarget }) => {
-            const chosen = STYLES.find(({ name }) => name === currentTarget.value);
-            void settings.change({ afterRecording: chosen?.name ?? "Unchanged" });
-          }}
-        >
-          <option value="Unchanged">What was said</option>
-          {#each STYLES as { name, label, description } (name)}
-            <option value={name}>{label}: {description}</option>
-          {/each}
-        </select>
-        <span class="text-muted-foreground text-xs">
-          Everything that was said stays one click away.
-        </span>
-      </label>
-    {/if}
+    <label class="grid min-w-0 gap-1.5">
+      <span class="font-medium">What new recordings show</span>
+      <select
+        class="field w-full min-w-0"
+        value={settings.choices.afterRecording}
+        onchange={({ currentTarget }) => {
+          const chosen = STYLES.find(({ name }) => name === currentTarget.value);
+          void settings.change({ afterRecording: chosen?.name ?? "Unchanged" });
+        }}
+      >
+        <option value="Unchanged">What was said</option>
+        {#each STYLES as { name, label, description } (name)}
+          <option value={name}>{label}: {description}</option>
+        {/each}
+      </select>
+      <span class="text-muted-foreground text-xs">
+        Everything that was said stays one click away.
+      </span>
+    </label>
 
     <fieldset class="grid gap-3">
       <legend class="font-medium">Language model for rewriting</legend>
