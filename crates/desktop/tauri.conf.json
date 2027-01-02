@@ -34,6 +34,7 @@
     "linux": {
       "deb": { "depends": ["libasound2t64 | libasound2"] },
       "rpm": { "depends": ["alsa-lib"] }
-    }
+    },
+    "android": { "minSdkVersion": 26 }
   }
 }
