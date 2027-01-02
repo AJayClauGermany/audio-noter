@@ -18,6 +18,7 @@
   },
   "dependencies": {
     "@floating-ui/dom": "^1.8.1",
+    "@huggingface/transformers": "^4.4.0",
     "@lucide/svelte": "^1.96.0",
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-http": "^2.0.0",
@@ -31,6 +32,7 @@
     "@tiptap/pm": "^3.35.3",
     "@tiptap/starter-kit": "^3.35.3",
     "effect": "^4.2.1",
+    "onnxruntime-web": "1.31.1",
     "svelte-tiptap": "^3.0.3"
   },
   "devDependencies": {

@@ -23,6 +23,11 @@ export class Recordings extends Context.Service<
     readonly save: (id: string, samples: Float32Array) => Effect.Effect<Recording, RecordingError>;
     /** The sound file, to play it. */
     readonly load: (id: string) => Effect.Effect<Blob, RecordingError>;
+    /**
+     * Completes a recording that was never stopped, because the app was closed. Changes nothing if it
+     * is complete.
+     */
+    readonly recover: (id: string) => Effect.Effect<Recording, RecordingError>;
     /** Deletes it. Does nothing if it does not exist. */
     readonly remove: (id: string) => Effect.Effect<void, RecordingError>;
   }

@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Added to what Tauri generates. Without a reason, macOS ends an app that uses the microphone. -->
+<!-- Added to what Tauri generates. Without a reason, macOS ends an app that uses the microphone.
+     Entitlements.plist names it too, because Tauri signs for the hardened runtime, which otherwise
+     refuses it. Apple reads that file strictly: no comments, and no space in `<true/>`. -->
 <plist version="1.0">
   <dict>
     <key>NSMicrophoneUsageDescription</key>

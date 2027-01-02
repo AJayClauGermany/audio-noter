@@ -11,6 +11,7 @@ export const TauriBackend = Layer.succeed(Backend, {
   place: (contents) => compute("place", () => commands.place(contents)),
   writeOut: (contents, detail, withSound) =>
     compute("writeOut", () => commands.writeOut(contents, detail, withSound)),
+  readIn: (markdown, sounds) => compute("readIn", () => commands.readIn(markdown, sounds)),
   tidy: (markdown) => compute("tidy", () => commands.tidy(markdown)),
   prompt: (style, markdown) => call("prompt", () => commands.prompt(style, markdown)),
   readAnswer: (answer) => call("readAnswer", () => commands.readAnswer(answer)),

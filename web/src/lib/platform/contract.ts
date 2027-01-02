@@ -29,6 +29,11 @@ const callsRust: Check = Effect.gen(function* () {
     markdown: "<!-- Audio: Zoë.wav -->\n\nHi.\n",
     sounds: [{ id: "a", name: "Zoë" }],
   });
+  const files = [{ id: "b", name: "Zoë" }];
+  yield* expectEqual(
+    yield* backend.readIn("<!-- Audio: Zoë.wav -->\n\nHi.\n", files),
+    "![](recording:b)\n\nHi.",
+  );
   yield* expectEqual(yield* Effect.flip(backend.prompt("Formal", " ")), {
     _tag: "NothingToRewrite",
   });

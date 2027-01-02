@@ -5,7 +5,7 @@
     reason = "`#[tauri::command]` generates it for async commands that borrow state"
 )]
 
-use std::sync::Arc;
+use std::{path::PathBuf, sync::Arc};
 
 use app_core::{Document, Transcript};
 use app_voice::{
@@ -97,11 +97,29 @@ pub(crate) async fn recording_load(
 }
 
 #[tauri::command]
+pub(crate) async fn recording_recover(
+    voice: State<'_, AppVoice>,
+    id: RecordingId,
+) -> Result<Recording, RecordingError> {
+    run(&voice, move |voice| voice.recover(&id)).await
+}
+
+#[tauri::command]
 pub(crate) async fn recording_remove(
     voice: State<'_, AppVoice>,
     id: RecordingId,
 ) -> Result<(), RecordingError> {
     run(&voice, move |voice| voice.remove(&id)).await
+}
+
+/// Where people look for what they saved.
+fn downloads(app: &AppHandle) -> tauri::Result<PathBuf> {
+    // Tauri names a folder there that no other app can open.
+    if cfg!(target_os = "android") {
+        return Ok(PathBuf::from("/storage/emulated/0/Download"));
+    }
+    let folders = app.path();
+    folders.download_dir().or_else(|_| folders.home_dir())
 }
 
 #[tauri::command]
@@ -110,13 +128,9 @@ pub(crate) async fn export(
     voice: State<'_, AppVoice>,
     document: Document,
 ) -> Result<String, ExportError> {
-    let folders = app.path();
-    let folder = folders
-        .download_dir()
-        .or_else(|_| folders.home_dir())
-        .map_err(|error| ExportError::NotExported {
-            message: error.to_string(),
-        })?;
+    let folder = downloads(&app).map_err(|error| ExportError::NotExported {
+        message: error.to_string(),
+    })?;
     run(&voice, move |voice| voice.export(&folder, &document)).await
 }
 

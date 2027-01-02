@@ -9,7 +9,8 @@ import { Transcriber } from "./transcriber.ts";
 const keepsRecordings: Check = Effect.gen(function* () {
   const recordings = yield* Recordings;
   const second = Float32Array.from({ length: SAMPLE_RATE }, (_, index) => Math.sin(index / 10));
-  const { durationMs, waveform } = yield* recordings.save("contract", second);
+  const saved = yield* recordings.save("contract", second);
+  const { durationMs, waveform } = saved;
   yield* expectEqual(durationMs, 1000);
   yield* expectEqual(
     waveform.every((level) => level > 90 && level <= 100),
@@ -18,8 +19,15 @@ const keepsRecordings: Check = Effect.gen(function* () {
   // Two bytes for each sample, after the header.
   yield* expectEqual((yield* recordings.load("contract")).size, 44 + SAMPLE_RATE * 2);
 
+  // It is complete, so nothing changes.
+  yield* expectEqual(yield* recordings.recover("contract"), saved);
+  yield* expectEqual((yield* recordings.load("contract")).size, 44 + SAMPLE_RATE * 2);
+
   yield* recordings.remove("contract");
   yield* recordings.remove("contract");
+  yield* expectEqual(yield* Effect.flip(recordings.recover("contract")), {
+    _tag: "RecordingMissing",
+  });
   yield* expectEqual(yield* Effect.flip(recordings.load("contract")), { _tag: "RecordingMissing" });
 });
 

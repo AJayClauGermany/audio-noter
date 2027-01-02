@@ -4,13 +4,15 @@
   import MissingModels from "./MissingModels.svelte";
 
   const { settings } = getApp();
+
+  const isLive = $derived(settings.missing.some(({ purposes }) => purposes.includes("Live")));
 </script>
 
 {#if settings.missing.length > 0}
   <section aria-label="Get speech models" class="bg-card mx-3 mb-3 rounded-2xl border p-4 text-sm">
-    <p class="font-medium">See your words while you speak</p>
+    <p class="font-medium">{isLive ? "See your words while you speak" : "Read what you said"}</p>
     <p class="text-muted-foreground mt-1 text-xs">
-      Speech is transcribed on this computer. That needs speech models, once.
+      Speech is transcribed on this device. That needs speech models, once.
     </p>
     <MissingModels />
   </section>

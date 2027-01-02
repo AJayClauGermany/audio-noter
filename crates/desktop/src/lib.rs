@@ -6,6 +6,7 @@ compile_error!(
 );
 
 mod commands;
+#[cfg(desktop)]
 mod menu;
 mod places;
 mod storage;
@@ -31,6 +32,7 @@ fn ipc() -> Builder<tauri::Wry> {
             commands::compare,
             commands::place,
             commands::write_out,
+            commands::read_in,
             commands::tidy,
             commands::prompt,
             commands::read_answer,
@@ -38,6 +40,7 @@ fn ipc() -> Builder<tauri::Wry> {
             voice::recording_stop,
             voice::recording_save,
             voice::recording_load,
+            voice::recording_recover,
             voice::recording_remove,
             voice::export,
             voice::transcribe,
@@ -67,6 +70,15 @@ pub fn bindings_path() -> PathBuf {
 /// Returns an error if a command uses a type that has no TypeScript equivalent or if writing fails.
 pub fn export_bindings(path: &Path) -> Result<(), specta_typescript::Error> {
     ipc().export(Typescript::default(), path)
+}
+
+/// Where Android starts the app.
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+fn start() {
+    if let Err(error) = run() {
+        tracing::error!(%error, "the app could not start");
+    }
 }
 
 /// Runs the app until its last window closes.

@@ -104,6 +104,16 @@ impl Voice {
         self.recordings.load(id)
     }
 
+    /// Completes a recording that was never stopped, because the app or the computer was. Changes
+    /// nothing if it is complete.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if it does not exist, or could not be read or written.
+    pub fn recover(&self, id: &RecordingId) -> Result<Recording, RecordingError> {
+        self.recordings.recover(id)
+    }
+
     /// Removes a recording. Does nothing if it does not exist.
     ///
     /// # Errors

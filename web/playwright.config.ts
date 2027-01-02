@@ -18,6 +18,10 @@ const launchOptions = {
   ],
 };
 
+// In a folder, as on GitHub Pages.
+const BASE_PATH = "/audio-noter";
+const RELEASED = `http://localhost:4173${BASE_PATH}/`;
+
 const isCI = process.env["CI"] !== undefined;
 
 /** Browser tests. They need neither Rust nor Tauri. */
@@ -33,14 +37,15 @@ export default defineConfig({
       testIgnore: "pwa.spec.ts",
       use: { baseURL: "http://localhost:5173", permissions: ["notifications"] },
     },
-    { name: "pwa", testMatch: "pwa.spec.ts", use: { baseURL: "http://localhost:4173" } },
+    { name: "pwa", testMatch: "pwa.spec.ts", use: { baseURL: RELEASED } },
   ],
   webServer: [
     { command: "vp dev", url: "http://localhost:5173", reuseExistingServer: !isCI },
     // The production build, because offline support does not exist during development.
     {
       command: "vp build && vp preview --port 4173 --strictPort",
-      url: "http://localhost:4173",
+      env: { BASE_PATH },
+      url: RELEASED,
       reuseExistingServer: false,
     },
   ],

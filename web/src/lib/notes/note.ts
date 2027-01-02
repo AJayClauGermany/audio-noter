@@ -1,6 +1,7 @@
 import { Effect, Schema } from "effect";
 
 import type { Contents, NoteSummary, Transcript } from "../platform/backend.ts";
+import type { Recording } from "../platform/recordings.ts";
 import { isInText } from "./marker.ts";
 
 const Word = Schema.Struct({ text: Schema.String, startMs: Schema.Int, endMs: Schema.Int });
@@ -57,6 +58,22 @@ export const NoteSchema = Schema.Struct({
   recordings: Schema.Array(NoteRecordingSchema),
 });
 export type Note = typeof NoteSchema.Type;
+
+/** A recording that nobody has listened to yet. */
+export const newRecording = (
+  id: string,
+  { durationMs, waveform }: Recording,
+  { name, addedAt }: Pick<NoteRecording, "name" | "addedAt">,
+): NoteRecording => ({
+  id,
+  name,
+  addedAt,
+  summary: null,
+  hasSound: true,
+  durationMs,
+  waveform,
+  transcription: { _tag: "None" },
+});
 
 export const now = () => Math.floor(Date.now() / 1000);
 

@@ -3,6 +3,7 @@
   import { onMount } from "svelte";
 
   import { App, setApp } from "../app.svelte.ts";
+  import Problem from "../recording/Problem.svelte";
   import RecordingPanel from "../recording/RecordingPanel.svelte";
   import { getRuntime } from "../runtime.ts";
   import Folders from "./Folders.svelte";
@@ -54,6 +55,13 @@
     await session.start(created.id);
   }
 
+  async function bringIn(files: readonly File[]) {
+    const [first] = await session.bringIn(files, folder);
+    if (first !== undefined) {
+      open(first);
+    }
+  }
+
   async function addFolder(name: string) {
     await library.addFolder(name);
     chosenFolder = name;
@@ -92,6 +100,7 @@
     onaddfolder={() => (isAddingFolder = true)}
     onopen={open}
     onwrite={write}
+    onbringin={bringIn}
     onrecord={record}
   />
 
@@ -111,14 +120,7 @@
         <p>Press the red button and speak. Everything you say can be searched.</p>
       </div>
     {/if}
-    {#if session.problem !== undefined}
-      <p
-        role="alert"
-        class="border-destructive/40 text-destructive mx-3 mb-3 rounded-xl border px-4 py-2 text-sm"
-      >
-        {session.problem}
-      </p>
-    {/if}
+    <Problem />
     <RecordingPanel />
   </main>
 </div>

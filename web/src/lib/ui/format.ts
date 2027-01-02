@@ -24,4 +24,8 @@ export const formatWhen = (seconds: number) => {
   return days < 6 ? weekday.format(then) : date.format(then);
 };
 
+/** Such as `2027-01-02 14.05.33`, for names of files. */
+export const formatForFile = (seconds: number) =>
+  new Date(seconds * 1000).toLocaleString("sv-SE").replaceAll(":", ".");
+
 export const formatMoment = (seconds: number) => complete.format(seconds * 1000);

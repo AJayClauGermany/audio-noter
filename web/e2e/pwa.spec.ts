@@ -10,16 +10,16 @@ const write = async (page: Page, text: string) => {
 };
 
 test("works offline after the first visit", async ({ context, page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
   await context.setOffline(true);
 
-  await page.goto("/?from=offline");
+  await page.goto("./?from=offline");
   await write(page, "Call the plumber");
 });
 
 test("can be installed", async ({ context, page }) => {
-  await page.goto("/");
+  await page.goto("./");
   await page.evaluate(() => navigator.serviceWorker.ready);
   const devtools = await context.newCDPSession(page);
   const { installabilityErrors } = await devtools.send("Page.getInstallabilityErrors");
@@ -28,7 +28,7 @@ test("can be installed", async ({ context, page }) => {
 });
 
 test("has no development tools", async ({ page }) => {
-  await page.goto("/?mock=library");
+  await page.goto("./?mock=library");
   await write(page, "Call the plumber");
   await expect(page.getByRole("navigation", { name: "Notes" })).not.toContainText("Renovation");
 });

@@ -3,7 +3,14 @@ import { Context, type Effect } from "effect";
 import type { Transcript } from "./backend.ts";
 
 /** A speech model that the app knows how to use. */
-export type Model = "ParakeetUnified" | "NemotronStreaming" | "CohereNano" | "Cohere";
+export type Model =
+  | "ParakeetUnified"
+  | "NemotronStreaming"
+  | "CohereNano"
+  | "Cohere"
+  /** Small enough for browsers, and only there. */
+  | "WhisperBase"
+  | "WhisperTiny";
 
 /** Whether a model writes along while someone speaks, or checks the whole recording afterwards. */
 export type Purpose = "Live" | "Checking";
@@ -13,7 +20,7 @@ export interface ModelInfo {
   readonly name: string;
   readonly description: string;
   /** Who made it. Models of one family tend to make the same mistakes. */
-  readonly family: "Nvidia" | "Cohere";
+  readonly family: "Nvidia" | "Cohere" | "OpenAI";
   /** What it can be used for. */
   readonly purposes: readonly Purpose[];
   /** How much there is to download. */
@@ -36,11 +43,11 @@ export type TranscribeError =
   | { readonly _tag: "RecordingUnusable"; readonly message: string }
   | { readonly _tag: "ModelFailed"; readonly message: string };
 
-/** Speech models, which run on this computer. */
+/** Speech models, which run on this device. */
 export class Transcriber extends Context.Service<
   Transcriber,
   {
-    /** The models that can be used here. None in browsers, which cannot run them. */
+    /** The models that can be used here. */
     readonly models: Effect.Effect<readonly ModelInfo[]>;
     /** Downloads a model, and says how much of it is there, in percent. */
     readonly download: (

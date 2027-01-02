@@ -2,25 +2,11 @@
 <script lang="ts">
   import { getApp } from "../app.svelte.ts";
   import RecordingCard from "../recording/RecordingCard.svelte";
-  import Rewriter from "../rewriting/Rewriter.svelte";
   import { formatMoment } from "../ui/format.ts";
-  import {
-    ChevronLeft,
-    CornerLeftUp,
-    Ellipsis,
-    FileMusic,
-    FileText,
-    Folder,
-    Mic,
-    Pin,
-    PinOff,
-    Trash,
-  } from "../ui/icons.ts";
-  import Menu from "../ui/Menu.svelte";
-  import MenuItem from "../ui/MenuItem.svelte";
-  import ExportDialog from "./ExportDialog.svelte";
+  import { CornerLeftUp } from "../ui/icons.ts";
   import { type Note, outsideText } from "./note.ts";
   import NoteEditor from "./NoteEditor.svelte";
+  import NoteHeader from "./NoteHeader.svelte";
 
   interface Props {
     readonly note: Note;
@@ -29,24 +15,12 @@
 
   const { note, onclose }: Props = $props();
 
-  const { library, session } = getApp();
+  const { library } = getApp();
 
-  let files = $state<FileList>();
-  let picker = $state.raw<HTMLInputElement>();
-  let deleting = $state.raw<HTMLDialogElement>();
   let moving = $state.raw<HTMLDialogElement>();
   let newFolder = $state("");
-  let isExporting = $state(false);
 
   const outside = $derived(outsideText(note));
-
-  async function addFiles() {
-    for (const file of files ?? []) {
-      // oxlint-disable-next-line no-await-in-loop -- in the order in which they were chosen
-      await session.add(note.id, file);
-    }
-    files = undefined;
-  }
 
   const move = (folder: string | null) => library.move(note.id, folder);
 
@@ -56,54 +30,9 @@
       newFolder = "";
     }
   }
-
-  async function remove() {
-    onclose();
-    await library.remove(note.id);
-  }
 </script>
 
-<header class="flex items-center gap-1 px-3 py-2">
-  <button type="button" class="icon-button md:hidden" aria-label="Back" onclick={onclose}>
-    <ChevronLeft />
-  </button>
-  <span class="flex-1"></span>
-  <button
-    type="button"
-    class="icon-button"
-    aria-label="Record into this note"
-    title="Record into this note"
-    disabled={session.state._tag !== "Idle"}
-    onclick={() => session.start(note.id)}
-  >
-    <Mic />
-  </button>
-  <Rewriter
-    {note}
-    onreplace={(body) => library.write(note.id, body)}
-    onadd={(text) => library.write(note.id, `${note.body}\n\n${text}`)}
-  />
-  <Menu label="More">
-    {#snippet icon()}<Ellipsis />{/snippet}
-    <MenuItem onclick={() => library.update(note.id, () => ({ isPinned: !note.isPinned }))}>
-      {#if note.isPinned}<PinOff /> Unpin{:else}<Pin /> Pin to the top{/if}
-    </MenuItem>
-    <MenuItem onclick={() => moving?.showModal()}><Folder /> Move to a folder…</MenuItem>
-    <MenuItem onclick={() => picker?.click()}><FileMusic /> Add a sound file…</MenuItem>
-    <MenuItem onclick={() => (isExporting = true)}><FileText /> Export as Markdown…</MenuItem>
-    <MenuItem isDestructive onclick={() => deleting?.showModal()}><Trash /> Delete…</MenuItem>
-  </Menu>
-  <input
-    bind:this={picker}
-    bind:files
-    type="file"
-    accept="audio/*"
-    multiple
-    hidden
-    aria-label="Sound files"
-    onchange={addFiles}
-  />
-</header>
+<NoteHeader {note} {onclose} onmove={() => moving?.showModal()} />
 
 <div class="min-h-0 flex-1 overflow-y-auto">
   <article class="mx-auto max-w-2xl px-6 pb-6">
@@ -136,23 +65,6 @@
     {/if}
   </article>
 </div>
-
-{#if isExporting}
-  <ExportDialog {note} onclose={() => (isExporting = false)} />
-{/if}
-
-<dialog bind:this={deleting} class="dialog" aria-label="Delete note">
-  <form method="dialog" class="grid gap-4">
-    <p>
-      Delete this note{note.recordings.length > 0 ? " and its recordings" : ""}? This cannot be
-      undone.
-    </p>
-    <div class="flex justify-end gap-2">
-      <button class="text-button">Keep</button>
-      <button class="text-button text-destructive" onclick={remove}>Delete</button>
-    </div>
-  </form>
-</dialog>
 
 <dialog bind:this={moving} class="dialog" aria-label="Move to a folder">
   <form method="dialog" class="grid gap-1" onsubmit={moveToNew}>

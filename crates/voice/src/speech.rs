@@ -175,69 +175,14 @@ fn read(result: &transcribe_cpp::Transcript) -> Transcript {
     if !words.is_empty() {
         return Transcript { words };
     }
-    let words = join_tokens(
-        result
-            .tokens
-            .iter()
-            .map(|token| (token.text.as_str(), time(token.t0_ms), time(token.t1_ms))),
-    );
-    if words.is_empty() {
+    // Parakeet only gives times for parts of words while it streams.
+    let transcript = Transcript::from_parts(result.tokens.iter().map(|token| Word {
+        text: token.text.clone(),
+        start_ms: time(token.t0_ms),
+        end_ms: time(token.t1_ms),
+    }));
+    if transcript.words.is_empty() {
         return Transcript::untimed(&result.text);
     }
-    Transcript { words }
-}
-
-/// Parakeet only gives times for parts of words while it streams. A space begins the next word,
-/// and can be a part of its own: "at", " ", "8".
-fn join_tokens<'a>(tokens: impl Iterator<Item = (&'a str, u32, u32)>) -> Vec<Word> {
-    let mut words: Vec<Word> = Vec::new();
-    let mut begins_word = true;
-    for (text, start_ms, end_ms) in tokens {
-        begins_word |= text.starts_with(char::is_whitespace);
-        let part = text.trim();
-        if part.is_empty() {
-            continue;
-        }
-        match words.last_mut() {
-            Some(word) if !begins_word => {
-                word.text.push_str(part);
-                word.end_ms = end_ms;
-            }
-            Some(_) | None => words.push(Word {
-                text: part.to_owned(),
-                start_ms,
-                end_ms,
-            }),
-        }
-        begins_word = text.ends_with(char::is_whitespace);
-    }
-    words
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn joins_parts_of_words() {
-        let words = join_tokens(
-            [
-                (" fe", 0, 80),
-                ("llow", 80, 160),
-                (" at", 160, 200),
-                (" ", 240, 240),
-                ("8", 240, 400),
-                (".", 400, 410),
-            ]
-            .into_iter(),
-        );
-        let words: Vec<_> = words
-            .iter()
-            .map(|word| (word.text.as_str(), word.start_ms, word.end_ms))
-            .collect();
-        assert_eq!(
-            words,
-            [("fellow", 0, 160), ("at", 160, 200), ("8.", 240, 410)]
-        );
-    }
+    transcript
 }

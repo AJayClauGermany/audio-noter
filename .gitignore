@@ -26,3 +26,8 @@ mutants.out*/
 Thumbs.db
 .idea/
 *.snap.new
+
+# Keys that sign the Android app, see scripts/android.sh
+*.p12
+*.pem
+*.jks

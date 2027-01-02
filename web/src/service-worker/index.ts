@@ -4,19 +4,51 @@ import { self } from "$app/service-worker";
 
 // Each build gets its own cache. A new version takes over once every window of the old one closes.
 const CACHE = `app-${version}`;
-const SHELL = "/";
+// Where the app is, which is a folder on servers with several websites.
+const { scope } = self.registration;
+const SHELL = new URL(scope).pathname;
 const files = new Set(
-  [...immutable, ...assets].map(({ path }) => new URL(path, self.location.origin).pathname),
+  [...immutable, ...assets].map(({ path }) => new URL(path.replace(/^\//u, ""), scope).pathname),
 );
+/** Runs speech models. Only kept once someone uses it, because it is larger than everything else. */
+const isLarge = (path: string) => path.includes("ort-wasm");
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([SHELL, ...files])));
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await cache.addAll([SHELL, ...[...files].filter((path) => !isLarge(path))]);
+      await Promise.all(
+        [...files].filter((path) => isLarge(path)).map((path) => keepLarge(cache, path)),
+      );
+    })(),
+  );
 });
+
+/** Whoever has used speech models offline can still do so after an update. */
+async function keepLarge(cache: Cache, path: string) {
+  const kept = await caches.match(path);
+  if (kept !== undefined) {
+    await cache.put(path, kept);
+  } else if (await hasLarge()) {
+    await cache.add(path);
+  }
+}
+
+async function hasLarge() {
+  const all = await Promise.all(
+    (await caches.keys()).map(async (key) => (await caches.open(key)).keys()),
+  );
+  return all.flat().some(({ url }) => isLarge(url));
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      const outdated = (await caches.keys()).filter((key) => key !== CACHE);
+      // Speech models have a cache of their own.
+      const outdated = (await caches.keys()).filter(
+        (key) => key.startsWith("app-") && key !== CACHE,
+      );
       await Promise.all(outdated.map((key) => caches.delete(key)));
       await self.clients.claim();
     })(),
@@ -39,7 +71,15 @@ self.addEventListener("fetch", (event) => {
 
 async function fromCache(path: string, request: Request) {
   const cache = await caches.open(CACHE);
-  return (await cache.match(path)) ?? fetch(request);
+  const kept = await cache.match(path);
+  if (kept !== undefined) {
+    return kept;
+  }
+  const response = await fetch(request);
+  if (response.ok && isLarge(path)) {
+    await cache.put(path, response.clone());
+  }
+  return response;
 }
 
 self.addEventListener("notificationclick", (event) => {

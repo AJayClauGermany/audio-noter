@@ -1,14 +1,14 @@
 import { Effect, Match } from "effect";
 
 import type { Library } from "../notes/library.svelte.ts";
-import { type NoteRecording, now } from "../notes/note.ts";
-import type { Transcript } from "../platform/backend.ts";
+import { newRecording, type NoteRecording, now } from "../notes/note.ts";
 import { type Heard, type MicrophoneError, Recorder } from "../platform/recorder.ts";
-import { type Recording, type RecordingError, Recordings } from "../platform/recordings.ts";
+import { type RecordingError, Recordings } from "../platform/recordings.ts";
 import type { AppRuntime } from "../runtime.ts";
 import type { Settings } from "../settings/settings.svelte.ts";
+import { readNotes } from "./files.ts";
 import type { Pipeline } from "./pipeline.svelte.ts";
-import { decode, type UnknownSound } from "./sound.ts";
+import { readSound, type UnknownSound } from "./sound.ts";
 
 /** How many levels the live waveform shows. */
 const LEVELS = 96;
@@ -89,6 +89,8 @@ export class Session {
     this.state = { _tag: "Recording", noteId, recordingId, startedAt, isLive: liveModel !== null };
     // Now rather than at the end, because the person may go on writing.
     this.#library.insertRecording(noteId, recordingId);
+    // If the app is closed now, this place in the text is how the recording is found again.
+    await this.#library.flush();
   }
 
   /** Ends the recording and adds it to the note. */
@@ -103,7 +105,14 @@ export class Session {
       await this.#forget(recordingId);
       return;
     }
-    const saved = this.#keep(noteId, recordingId, "", recording, draft?.words);
+    const kept = newRecording(recordingId, recording, { name: "", addedAt: now() });
+    const saved = this.#keep(noteId, {
+      ...kept,
+      transcription:
+        draft === null || draft.words.length === 0
+          ? kept.transcription
+          : { _tag: "Draft", words: draft.words },
+    });
     this.state = { _tag: "Idle" };
     await saved;
     this.#pipeline.add(noteId, recordingId);
@@ -121,21 +130,32 @@ export class Session {
 
   /** Adds a sound file to a note, as if it had been recorded. */
   async add(noteId: string, file: File) {
-    const id = crypto.randomUUID();
     const result = await this.#runtime.runPromise(
-      decode(file).pipe(
-        Effect.flatMap((samples) => Recordings.use((recordings) => recordings.save(id, samples))),
-        Effect.catch((error) => Effect.succeed(explain(error))),
-      ),
+      readSound(file).pipe(Effect.catch((error) => Effect.succeed(explain(error)))),
     );
     if (typeof result === "string") {
       this.problem = result;
       return;
     }
     this.problem = undefined;
-    this.#library.insertRecording(noteId, id);
-    await this.#keep(noteId, id, file.name.replace(/\.[^.]+$/u, ""), result);
-    this.#pipeline.add(noteId, id);
+    this.#library.insertRecording(noteId, result.id);
+    await this.#keep(noteId, result);
+    this.#pipeline.add(noteId, result.id);
+  }
+
+  /** Makes notes of files. Returns their ids. */
+  async bringIn(files: readonly File[], folder: string | null) {
+    const { notes, problems } = await this.#runtime.runPromise(readNotes(files));
+    this.problem =
+      problems.length === 0 ? undefined : problems.map((problem) => explain(problem)).join(" ");
+    const added = notes.map((content) => ({ id: this.#library.add(folder, content), content }));
+    await this.#library.flush();
+    for (const { id, content } of added) {
+      for (const recording of content.recordings) {
+        this.#pipeline.add(id, recording.id);
+      }
+    }
+    return added.map(({ id }) => id);
   }
 
   async #end() {
@@ -158,23 +178,7 @@ export class Session {
     return { noteId, recordingId, ...finished };
   }
 
-  async #keep(
-    noteId: string,
-    id: string,
-    name: string,
-    { durationMs, waveform }: Recording,
-    words: Transcript["words"] = [],
-  ) {
-    const recording: NoteRecording = {
-      id,
-      name,
-      addedAt: now(),
-      durationMs,
-      waveform,
-      summary: null,
-      hasSound: true,
-      transcription: words.length > 0 ? { _tag: "Draft", words } : { _tag: "None" },
-    };
+  async #keep(noteId: string, recording: NoteRecording) {
     this.#library.update(noteId, ({ recordings }) => ({ recordings: [...recordings, recording] }));
     // The sound is on disk already, so its note should be as well.
     await this.#library.flush();
@@ -198,6 +202,9 @@ export class Session {
         break;
       case "TextFailed":
         this.problem = `There is no live text, but the recording continues: ${heard.message}`;
+        break;
+      case "Gap":
+        this.problem = `Nothing was recorded for ${heard.seconds} seconds, because this device paused the microphone. The recording continues.`;
         break;
       case "Interrupted":
         this.problem = `The microphone stopped: ${heard.message} What was recorded is kept.`;

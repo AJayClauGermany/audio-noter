@@ -5,7 +5,18 @@ import { type MicrophoneError, Recorder } from "../platform/recorder.ts";
 import { type Recording, Recordings } from "../platform/recordings.ts";
 import { type Model, type ModelInfo, Transcriber } from "../platform/transcriber.ts";
 
-const MODELS: readonly Omit<ModelInfo, "isInstalled">[] = [
+type Offer = Omit<ModelInfo, "isInstalled">;
+
+const SMALL: Offer = {
+  model: "WhisperTiny",
+  name: "Whisper Tiny",
+  description: "For phones.",
+  family: "OpenAI",
+  purposes: ["Checking"],
+  megabytes: 44,
+};
+
+const MODELS: readonly Offer[] = [
   {
     model: "ParakeetUnified",
     name: "Parakeet Unified",
@@ -103,21 +114,24 @@ const silence = () => {
 };
 
 const inMemory = Layer.sync(Recordings, () => {
-  const sounds = new Map<string, Blob>();
+  // The app was closed while it recorded the first one.
+  const sounds = new Map([["interrupted", silence()]]);
   return {
     save: (id) => Effect.sync(() => (sounds.set(id, silence()), SPOKEN)),
     load: (id) => Effect.succeed(sounds.get(id) ?? silence()),
+    recover: (id) =>
+      sounds.has(id) ? Effect.succeed(SPOKEN) : Effect.fail({ _tag: "RecordingMissing" }),
     remove: (id) => Effect.sync(() => void sounds.delete(id)),
   };
 });
 
 /** Speech models that hear `CHECKED`, once they are there. */
-const transcriber = (installed: readonly Model[]) =>
+const transcriber = (installed: readonly Model[], offered = MODELS) =>
   Layer.sync(Transcriber, () => {
     const models = new Set(installed);
     return {
       models: Effect.sync(() =>
-        MODELS.map((info) => Object.assign({ isInstalled: models.has(info.model) }, info)),
+        offered.map((info) => Object.assign({ isInstalled: models.has(info.model) }, info)),
       ),
       download: (model, onProgress) =>
         Effect.gen(function* () {
@@ -142,6 +156,8 @@ export const voice = {
   "voice-not-live": Layer.mergeAll(spokenInto, inMemory, transcriber(["CohereNano"])),
   /** They could work, but have to be downloaded first. */
   "voice-new": Layer.mergeAll(spokenInto, inMemory, transcriber([])),
+  /** A browser, which only has small models that nobody is asked to download. */
+  "voice-small": Layer.mergeAll(spokenInto, inMemory, transcriber([], [SMALL])),
   /** The second model takes a while. */
   "voice-slow": Layer.effect(
     Transcriber,

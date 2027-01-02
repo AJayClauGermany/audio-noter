@@ -14,6 +14,10 @@
     { purpose: "Checking", label: "When you stop" },
   ];
 
+  const possible = $derived(
+    PURPOSES.filter(({ purpose }) => settings.models.some((it) => it.purposes.includes(purpose))),
+  );
+
   const find = (purpose: Purpose) =>
     settings.models.find(({ model }) => model === settings.choices[purpose]);
   const live = $derived(find("Live"));
@@ -52,7 +56,7 @@
         type="button"
         class="icon-button"
         aria-label="Remove {info.name}"
-        title="Remove from this computer"
+        title="Remove from this device"
         onclick={() => settings.remove(info.model)}
       >
         <Trash />
@@ -83,12 +87,12 @@
     </summary>
     <div class="mt-3 grid gap-3">
       <div class="grid gap-3 sm:grid-cols-2">
-        {#each PURPOSES as { purpose, label } (purpose)}
+        {#each possible as { purpose, label } (purpose)}
           <label class="grid min-w-0 gap-1 text-sm">
             {label}
             <select
               class="field w-full min-w-0"
-              bind:value={() => settings.choices[purpose] ?? "", (name) => choose(purpose, name)}
+              bind:value={() => find(purpose)?.model ?? "", (name) => choose(purpose, name)}
             >
               {#each settings.models.filter( (it) => it.purposes.includes(purpose) ) as { model, name } (model)}
                 <option value={model}>{name}</option>
