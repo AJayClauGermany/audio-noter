@@ -7,4 +7,4 @@
 
 ## 2. Result
 
-- [ ] 2.1 Show it to the user, and write their decision under "Result" in proposal.md
+- [x] 2.1 Show it to the user, and write their decision under "Result" in proposal.md

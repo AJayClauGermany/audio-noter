@@ -153,8 +153,7 @@ jobs:
 
   # Everything at once at the end, so that nobody finds a release with half of its files.
   publish:
-    # Android is being tried out, so a release can do without it.
-    if: ${{ !cancelled() && github.event_name == 'push' && needs.desktop.result == 'success' }}
+    if: github.event_name == 'push'
     needs: [version, desktop, android]
     runs-on: ubuntu-latest
     permissions:

@@ -16,14 +16,14 @@ Say it, find it later. Press one button and speak: the words appear while you sa
 
 Every change to this app is released at once. These links always lead to the latest version, and [Releases](https://github.com/AJayClauGermany/audio-noter/releases) has the earlier ones.
 
-| For                     | Download                                                                                                                                       |
-| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
-| Mac with Apple silicon  | [Disk image](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-macOS-Apple-Silicon.dmg)                      |
-| Linux, any distribution | [AppImage](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.AppImage)                          |
-| Debian and Ubuntu       | [.deb](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.deb)                                   |
-| Fedora                  | [.rpm](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.rpm)                                   |
-| iPhone and browsers     | [Web app](https://ajayclaugermany.github.io/audio-noter/)                                                                                      |
-| Android 8 and later     | [.apk](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Android.apk), to try out. The web app works as well |
+| For                     | Download                                                                                                                           |
+| ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Mac with Apple silicon  | [Disk image](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-macOS-Apple-Silicon.dmg)          |
+| Linux, any distribution | [AppImage](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.AppImage)              |
+| Debian and Ubuntu       | [.deb](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.deb)                       |
+| Fedora                  | [.rpm](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Linux-x86_64.rpm)                       |
+| iPhone and browsers     | [Web app](https://ajayclaugermany.github.io/audio-noter/)                                                                          |
+| Android 8 and later     | [.apk](https://github.com/AJayClauGermany/audio-noter/releases/latest/download/Audio-Noter-Android.apk). The web app works as well |
 
 The first start of the desktop app offers to download the speech models, 1.3 GB.
 
