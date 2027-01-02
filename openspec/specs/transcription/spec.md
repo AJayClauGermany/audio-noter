@@ -73,8 +73,8 @@ The app SHALL NOT send sound or text to another computer to transcribe it. It SH
 
 #### Scenario: In the browser
 
-- **WHEN** someone uses the web app
-- **THEN** it records, and says that transcribing needs the desktop app
+- **WHEN** someone uses the web app for the first time
+- **THEN** it records without suggesting a model, and says that only the sound is kept
 
 ### Requirement: Choose speech models
 
@@ -99,3 +99,22 @@ The app SHALL use two recommended models unless someone chooses others, and say 
 
 - **WHEN** someone chose other models and presses "Use the recommended models"
 - **THEN** the recommended models are used again
+
+### Requirement: Small models in the browser
+
+The web app SHALL let people download a small model in the settings, and transcribe each recording with it once it has ended, also without a connection. It SHALL use the language of the device.
+
+#### Scenario: On the train
+
+- **WHEN** someone downloaded a model, and records without a connection
+- **THEN** the text appears after the recording has ended
+
+#### Scenario: Recorded before
+
+- **WHEN** someone downloads their first model, and opens the app again
+- **THEN** the recordings from before are transcribed as well
+
+#### Scenario: Nobody spoke
+
+- **WHEN** a recording is silent
+- **THEN** it has no text
