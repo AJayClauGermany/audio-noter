@@ -29,14 +29,21 @@ press Record; sleep 4; shot permission
 press "While using the app"; sleep 6; shot recording
 press Stop; sleep 4; shot stopped
 texts() {
-  adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
-  adb exec-out cat /sdcard/ui.xml | grep -oE '(text|content-desc)="[^"]+"' | sort -u
+  for _ in $(seq 10); do
+    sleep 2
+    adb shell rm -f /sdcard/ui.xml
+    adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1
+    adb exec-out cat /sdcard/ui.xml 2>/dev/null | grep -oE '(text|content-desc)="[^"]+"' | sort -u > try/texts.txt
+    grep -qE "$1" try/texts.txt && break
+  done
+  cat try/texts.txt
 }
-echo "=== after Stop"; texts
+echo "=== after Stop"; texts "Play"
 adb shell am force-stop "$app"
 adb shell am start -W -n "$app/.MainActivity"
-sleep 6
-echo "=== after a restart"; texts | tee try/texts.txt; shot restarted
-adb logcat -d -b crash
-adb logcat -d | grep -E "RustStdoutStderr|aaudio|AAudio" | grep -vE "s_gl|chromium|variations" | tail -40 | cut -c1-300
-adb shell pidof "$app" && grep -q "Has recordings" try/texts.txt
+echo "=== after a restart"; texts "Has recordings"; shot restarted
+grep -q "Has recordings" try/texts.txt; found=$?
+press "[^\"]*Has recordings[^\"]*"; echo "=== the note"; texts "Play"
+adb logcat -d -b crash | grep -v UiAutomation | head -20
+adb logcat -d | grep -E "RustStdoutStderr|AAudio  " | grep -vE "s_gl|chromium|variations" | tail -40 | cut -c1-300
+exit $found
