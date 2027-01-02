@@ -6,7 +6,7 @@
 - **Running.** A worker runs them with Transformers.js on one processor. It lives as long as one recording takes, so that the phone gets the memory back. It reads the model from the cache only, and the program that runs it from the app itself.
 - **Long recordings.** `app-core` cuts them into parts of at most half a minute, at the quietest moment, so that an hour needs no more memory than a minute. It leaves out parts where nobody can be heard, and joins parts of words.
 - **Choice.** The settings list the models. Nothing suggests them, because the app is complete without. The first that someone downloads is used.
-- **Offline.** The service worker does not fetch the program for the models (15 MB) with the rest of the app, and keeps it once it was used.
+- **Offline.** The service worker does not fetch the program for the models (15 MB) with the rest of the app. Each download ends by running the model once. This shows whether the device can, and the service worker keeps the program from then on, also in later versions.
 
 ## Tried
 
@@ -24,7 +24,7 @@
 
 ## Risks
 
-- A phone with little memory may end the app while the model runs. The recording is on disk by then, and the app tries again when it opens. Removing the model in the settings ends that.
+- A phone with little memory may end the app while the model runs. The recording is on disk by then, and the app tries again when it opens. If it ended twice, it only tries when asked to, so that recording always works.
 - Hugging Face may remove a version. The download then fails and says so. What is there already keeps working.
 
 ## Open questions

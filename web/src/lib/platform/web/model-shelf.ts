@@ -58,7 +58,7 @@ const digest = async (file: Blob) => {
   return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
 };
 
-/** One after the other, so that a download that broke off continues with the file it was at. */
+/** Fetches the files one after the other, so that a download that broke off continues with the file it was at. */
 export const download = Effect.fn("transcriber.download")(function* (
   model: Model,
   onProgress: (percent: number) => void,
@@ -88,7 +88,7 @@ export const download = Effect.fn("transcriber.download")(function* (
       catch: notSaved,
     });
   }
-  return undefined;
+  return source;
 });
 
 export const remove = Effect.fn("transcriber.remove")(function* (model: Model) {

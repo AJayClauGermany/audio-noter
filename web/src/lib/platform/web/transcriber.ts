@@ -2,7 +2,13 @@ import { Effect, Layer } from "effect";
 
 import type { Transcript } from "../backend.ts";
 import { Recordings, SAMPLE_RATE } from "../recordings.ts";
-import { type Model, type TranscribeError, Transcriber } from "../transcriber.ts";
+import {
+  type DownloadError,
+  type Model,
+  type TranscribeError,
+  Transcriber,
+} from "../transcriber.ts";
+import { hasEnded, mayBegin } from "./attempts.ts";
 import { download, find, isInstalled, models, remove } from "./model-shelf.ts";
 import type { Source } from "./models.ts";
 import { loadCore } from "./wasm.ts";
@@ -11,6 +17,8 @@ import type { Answer, Question } from "./whisper.worker.ts";
 
 /** How much the model hears at once: half a minute. */
 const MOST_SAMPLES = 30 * SAMPLE_RATE;
+
+const language = () => navigator.language.split("-")[0] ?? "en";
 
 const ask = (worker: Worker, question: Question) =>
   Effect.callback<Transcript, TranscribeError>((resume) => {
@@ -46,9 +54,9 @@ const startWorker = Effect.acquireRelease(
 
 const transcribe = Effect.fn("transcriber.transcribe")(function* (file: Blob, source: Source) {
   const worker = yield* startWorker;
-  const [language = "en"] = navigator.language.split("-");
   const words: Transcript["words"] = [];
-  let position = new Tape(SAMPLE_RATE).header().length;
+  const beginning = new Tape(SAMPLE_RATE).header().length;
+  let position = beginning;
   while (position < file.size) {
     // One more than the model hears shows whether this is the end.
     const piece = file.slice(position, position + 2 * (MOST_SAMPLES + 1));
@@ -59,9 +67,9 @@ const transcribe = Effect.fn("transcriber.transcribe")(function* (file: Blob, so
       break;
     }
     if (!isSilent(part)) {
-      const startMs = ((position - 44) / 2 / SAMPLE_RATE) * 1000;
+      const startMs = ((position - beginning) / 2 / SAMPLE_RATE) * 1000;
       const lengthMs = (length / SAMPLE_RATE) * 1000;
-      const parts = yield* ask(worker, { source, language, samples: part });
+      const parts = yield* ask(worker, { source, language: language(), samples: part });
       for (const word of joinParts(parts).words) {
         // It is sometimes sure to hear a "Thank you" after the end.
         if (word.startMs < lengthMs) {
@@ -78,6 +86,29 @@ const transcribe = Effect.fn("transcriber.transcribe")(function* (file: Blob, so
   return { words };
 }, Effect.scoped);
 
+/**
+ * Lets the model hear a second of nothing. This shows whether the device can run it, and makes the
+ * browser keep the program that runs it, which would otherwise be missing without a connection.
+ */
+const tryOut = Effect.fn("transcriber.tryOut")(function* (source: Source) {
+  const worker = yield* startWorker;
+  yield* ask(worker, { source, language: language(), samples: new Float32Array(SAMPLE_RATE) });
+}, Effect.scoped);
+
+const downloadAndTry = Effect.fnUntraced(function* (
+  model: Model,
+  onProgress: (percent: number) => void,
+) {
+  const source = yield* download(model, onProgress);
+  yield* tryOut(source).pipe(
+    Effect.tapError(() => remove(model)),
+    Effect.mapError((error): DownloadError => ({
+      _tag: "DownloadFailed",
+      message: "message" in error ? error.message : error._tag,
+    })),
+  );
+});
+
 /** Runs small speech models in the browser. */
 export const WebTranscriber = Layer.effect(
   Transcriber,
@@ -86,14 +117,19 @@ export const WebTranscriber = Layer.effect(
     const recordings = yield* Recordings;
     return {
       models,
-      download,
+      download: downloadAndTry,
       remove,
       transcribe: Effect.fnUntraced(function* (id: string, model: Model) {
         const source = find(model);
         if (source === undefined || !(yield* Effect.promise(() => isInstalled(source)))) {
           return yield* Effect.fail<TranscribeError>({ _tag: "ModelMissing" });
         }
-        return yield* transcribe(yield* recordings.load(id), source);
+        const sound = yield* recordings.load(id);
+        if (!mayBegin(id)) {
+          const message = "The app closed twice while it ran. A smaller one may work.";
+          return yield* Effect.fail<TranscribeError>({ _tag: "ModelFailed", message });
+        }
+        return yield* transcribe(sound, source).pipe(Effect.ensuring(Effect.sync(hasEnded)));
       }),
     };
   }),

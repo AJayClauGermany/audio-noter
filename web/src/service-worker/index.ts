@@ -15,11 +15,32 @@ const isLarge = (path: string) => path.includes("ort-wasm");
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches
-      .open(CACHE)
-      .then((cache) => cache.addAll([SHELL, ...[...files].filter((path) => !isLarge(path))])),
+    (async () => {
+      const cache = await caches.open(CACHE);
+      await cache.addAll([SHELL, ...[...files].filter((path) => !isLarge(path))]);
+      await Promise.all(
+        [...files].filter((path) => isLarge(path)).map((path) => keepLarge(cache, path)),
+      );
+    })(),
   );
 });
+
+/** Whoever has used speech models offline can still do so after an update. */
+async function keepLarge(cache: Cache, path: string) {
+  const kept = await caches.match(path);
+  if (kept !== undefined) {
+    await cache.put(path, kept);
+  } else if (await hasLarge()) {
+    await cache.add(path);
+  }
+}
+
+async function hasLarge() {
+  const all = await Promise.all(
+    (await caches.keys()).map(async (key) => (await caches.open(key)).keys()),
+  );
+  return all.flat().some(({ url }) => isLarge(url));
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
