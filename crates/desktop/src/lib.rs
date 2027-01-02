@@ -69,6 +69,15 @@ pub fn export_bindings(path: &Path) -> Result<(), specta_typescript::Error> {
     ipc().export(Typescript::default(), path)
 }
 
+/// Where Android starts the app.
+#[cfg(mobile)]
+#[tauri::mobile_entry_point]
+fn start() {
+    if let Err(error) = run() {
+        tracing::error!(%error, "the app could not start");
+    }
+}
+
 /// Runs the app until its last window closes.
 ///
 /// # Errors

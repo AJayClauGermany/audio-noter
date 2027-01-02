@@ -2,15 +2,31 @@ import { Channel } from "@tauri-apps/api/core";
 import { Effect, Layer } from "effect";
 
 import { call, compute } from "../command.ts";
-import { Recorder } from "../recorder.ts";
+import { type MicrophoneError, Recorder } from "../recorder.ts";
 import { Recordings } from "../recordings.ts";
 import { Transcriber } from "../transcriber.ts";
 import { commands } from "./bindings.ts";
 
+/** Android asks the person only if the web view wants the microphone, and then lets Rust use it too. */
+const askOnAndroid = Effect.tryPromise({
+  try: async () => {
+    if (navigator.userAgent.includes("Android")) {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      for (const track of stream.getTracks()) {
+        track.stop();
+      }
+    }
+  },
+  catch: (): MicrophoneError => ({ _tag: "MicrophoneBlocked" }),
+});
+
 /** Records through `app-voice`, which also writes down what it hears. */
 const TauriRecorder = Layer.succeed(Recorder, {
   start: ({ id, liveModel, onHeard }) =>
-    call("recorder.start", () => commands.recordingStart(id, liveModel, new Channel(onHeard))).pipe(
+    askOnAndroid.pipe(
+      Effect.andThen(
+        call("recorder.start", () => commands.recordingStart(id, liveModel, new Channel(onHeard))),
+      ),
       Effect.asVoid,
     ),
   stop: call("recorder.stop", () => commands.recordingStop()),

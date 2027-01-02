@@ -4,9 +4,11 @@ import { self } from "$app/service-worker";
 
 // Each build gets its own cache. A new version takes over once every window of the old one closes.
 const CACHE = `app-${version}`;
-const SHELL = "/";
+// Where the app is, which is a folder on servers with several websites.
+const { scope } = self.registration;
+const SHELL = new URL(scope).pathname;
 const files = new Set(
-  [...immutable, ...assets].map(({ path }) => new URL(path, self.location.origin).pathname),
+  [...immutable, ...assets].map(({ path }) => new URL(path.replace(/^\//u, ""), scope).pathname),
 );
 
 self.addEventListener("install", (event) => {

@@ -1,3 +1,5 @@
+import process from "node:process";
+
 import adapter from "@sveltejs/adapter-static";
 import { sveltekit } from "@sveltejs/kit/vite";
 import tailwindcss from "@tailwindcss/vite";
@@ -8,6 +10,12 @@ import { playwright } from "vite-plus/test/browser-playwright";
 import playwrightConfig from "./playwright.config.ts";
 import { recordTimings } from "./scripts/timings.ts";
 import { rustWasm } from "./scripts/wasm.ts";
+
+/** Where the website is on its server, such as `/audio-noter`. Empty if it has a server of its own. */
+const base = /^(?:\/[\w-]+)?$/u.exec(process.env["BASE_PATH"] ?? "")?.[0];
+if (base === undefined) {
+  throw new Error("BASE_PATH has to look like /audio-noter");
+}
 
 export default defineConfig({
   plugins: [
@@ -21,6 +29,8 @@ export default defineConfig({
       },
       // A single-page app: Tauri (or any static host) serves files, there is no Node server.
       adapter: adapter({ fallback: "index.html" }),
+      // An empty text has no type of its own here, and a path starts with a slash as checked above.
+      paths: { base: base === "" ? "" : `/${base.slice(1)}` },
       // `platform/web/service-worker.ts` registers it, so that the desktop app does not.
       serviceWorker: { register: false },
     }),

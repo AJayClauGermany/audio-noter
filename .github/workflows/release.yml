@@ -1,0 +1,168 @@
+name: Release
+
+# Every merge into `main` becomes a release: apps to download, and the web app on GitHub Pages.
+# Pull requests that could break this build everything as well, but release nothing.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - .github/workflows/release.yml
+      - scripts/android.sh
+      - scripts/version.sh
+      - crates/**
+      - Cargo.lock
+      - web/package.json
+      - web/vite.config.ts
+
+permissions:
+  contents: read
+
+# One release at a time. If several merges wait, the last one has all of them.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The version follows from the tags.
+          fetch-depth: 0
+      - id: version
+        run: echo "version=$(scripts/version.sh)" | tee -a "$GITHUB_OUTPUT"
+
+  desktop:
+    needs: version
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            name: macOS-Apple-Silicon
+            bundles: dmg
+          # The oldest that GitHub offers for long enough, so that the result runs on more systems.
+          - os: ubuntu-24.04
+            name: Linux-x86_64
+            bundles: appimage,deb,rpm
+    runs-on: ${{ matrix.os }}
+    env:
+      # Otherwise the speech models only run on processors like the one that built them. This asks for
+      # AVX2 on Linux, which computers have had since about 2013.
+      TRANSCRIBE_CMAKE_ARGS: -DGGML_NATIVE=OFF
+    steps:
+      - uses: actions/checkout@v7
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libayatana-appindicator3-dev
+      - uses: Swatinem/rust-cache@v2
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version-file: .node-version
+          cache: true
+      - run: >-
+          vp run --filter desktop build --bundles ${{ matrix.bundles }}
+          --config '{"version":"${{ needs.version.outputs.version }}"}'
+      # Without the version in their names, links to the latest release keep working.
+      - name: Collect the files
+        run: |
+          mkdir files
+          for kind in dmg AppImage deb rpm; do
+            find target/release/bundle -maxdepth 2 -type f -name "*.$kind" \
+              -exec cp {} "files/Audio-Noter-${{ matrix.name }}.$kind" \;
+          done
+          ls -l files
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.name }}
+          path: files/*
+          if-no-files-found: error
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version-file: .node-version
+          cache: true
+      - run: rustup target add aarch64-linux-android
+      - run: NDK_HOME="$ANDROID_NDK_LATEST_HOME" scripts/android.sh "${{ needs.version.outputs.version }}"
+        env:
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Android
+          path: target/Audio-Noter-Android.apk
+          if-no-files-found: error
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - uses: voidzero-dev/setup-vp@v1.23.1
+        with:
+          node-version-file: .node-version
+          cache: true
+      - run: vp run --filter web build
+        env:
+          # GitHub serves it at ajayclaugermany.github.io/audio-noter.
+          BASE_PATH: /${{ github.event.repository.name }}
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: web/build
+
+  # Everything at once at the end, so that nobody finds a release with half of its files.
+  publish:
+    # Android is being tried out, so a release can do without it.
+    if: ${{ !cancelled() && github.event_name == 'push' && needs.desktop.result == 'success' }}
+    needs: [version, desktop, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          path: files
+          pattern: "{macOS,Linux,Android}*"
+          merge-multiple: true
+      - name: Release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" files/* --clobber
+          else
+            gh release create "$TAG" files/* --target "$GITHUB_SHA" --title "Audio Noter ${TAG#v}" \
+              --notes-file .github/release-notes.md --generate-notes
+          fi
+
+  # Needs Settings → Pages → Source: "GitHub Actions", once.
+  pages:
+    if: github.event_name == 'push'
+    needs: web
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
