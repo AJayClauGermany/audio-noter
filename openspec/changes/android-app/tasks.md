@@ -2,8 +2,8 @@
 
 ## 1. An app that starts
 
-- [ ] 1.1 Build a signed APK in the Release workflow.
-- [ ] 1.2 Start it in Android's emulator, and record. A note has the recording afterwards.
+- [x] 1.1 Build a signed APK in the Release workflow.
+- [x] 1.2 Start it in Android's emulator, and record. A note has the recording afterwards.
 
 ## 2. Result
 

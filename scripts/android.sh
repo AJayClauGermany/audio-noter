@@ -6,6 +6,14 @@
 # Needs Java 17, the Android SDK and its NDK, with ANDROID_HOME and NDK_HOME set. Phones only update an
 # app if the new one is signed with the same key. ANDROID_KEYSTORE (the file, as Base64) and
 # ANDROID_KEYSTORE_PASSWORD hold it. Without them, a key is made for this one build.
+#
+# To make one, which asks for a new password:
+#
+#   openssl req -x509 -newkey rsa:2048 -days 10000 -nodes -subj "/CN=Audio Noter" \
+#     -keyout key.pem -out certificate.pem
+#   openssl pkcs12 -export -name audio-noter -inkey key.pem -in certificate.pem -out audio-noter.p12
+#
+# Keep audio-noter.p12 and the password outside of the repository. Nobody can make them again.
 set -euo pipefail
 cd "$(dirname "$0")/../crates/desktop"
 
